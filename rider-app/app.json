@@ -7,7 +7,7 @@
       "policy": "fingerprint"
     },
     "updates": {
-      "url": "https://u.expo.dev/01cf61eb-26c7-4e49-866d-ee8b7c291ae2",
+      "url": "https://u.expo.dev/4d458804-daeb-4118-acd3-fa7d3b4f199a",
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
     },
@@ -97,9 +97,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "01cf61eb-26c7-4e49-866d-ee8b7c291ae2"
+        "projectId": "4d458804-daeb-4118-acd3-fa7d3b4f199a"
       }
     },
-    "owner": "azaan890"
+    "owner": "alisulmanpros-team"
   }
 }
