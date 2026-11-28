@@ -27,7 +27,7 @@
         "NSSpeechRecognitionUsageDescription": "Delivery Rider converts your speech to text to fill in delivery details.",
         "NSMicrophoneUsageDescription": "Delivery Rider uses the microphone so you can add deliveries by voice."
       },
-      "bundleIdentifier": "com.azaan890.deliveryrider"
+      "bundleIdentifier": "com.azaan890.routify"
     },
     "android": {
       "package": "com.azaan890.routify",
