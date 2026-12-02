@@ -7,7 +7,7 @@ import { NavigationContainer, DefaultTheme, useFocusEffect } from '@react-naviga
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { AuthProvider, useAuth } from './src/lib/auth';
-import { popTabToTop, TAB_ROOTS, TabContext, useNav, type TabName } from './src/lib/nav';
+import { popTabToTop, SCREEN_NAMES, TAB_ROOTS, TabContext, useNav, type TabName } from './src/lib/nav';
 import { ServiceAreaProvider } from './src/lib/serviceArea';
 import { QueryProvider } from './src/lib/query';
 import { Ionicons } from '@expo/vector-icons';
@@ -52,24 +52,24 @@ const TABS: { key: TabName; label: string; icon: IconName }[] = [
 const LIGHT_SCREENS = new Set(['Dashboard', 'AddStops', 'NewRoute', 'RoutePreview', 'RouteMapScreen', 'DeliveryDetail', 'RouteComplete', 'LiveNavigation', 'RouteDetail', 'History', 'Reports', 'Account', 'Paywall', 'SubscriptionScreen']);
 
 // Every screen can be opened in any tab's stack (navigate() pushes onto the current tab), as with the old navigator.
-const SCREENS = ['Dashboard', 'RouteMapScreen', 'NewRoute', 'RouteDetail', 'AddStops', 'RoutePreview', 'LiveNavigation', 'DeliveryDetail',
-  'RouteComplete', 'History', 'Reports', 'SubscriptionScreen', 'Paywall', 'Account'] as const;
+const SCREENS = SCREEN_NAMES;
 
 function ScreenRouter() {
   const { current, goBack } = useNav();
 
+  // `current.params` has the right type in each case (see ScreenParams in src/lib/nav.tsx).
   switch (current.name) {
     case 'Dashboard': return <Dashboard />;
-    case 'RouteMapScreen': return <RouteMapScreen reveal={!!current.params?.reveal} routeId={current.params?.routeId as string | undefined} />;
-    case 'NewRoute': return <NewRoute initialDate={current.params?.date as string | undefined} />;
+    case 'RouteMapScreen': return <RouteMapScreen reveal={!!current.params?.reveal} routeId={current.params?.routeId} />;
+    case 'NewRoute': return <NewRoute initialDate={current.params?.date} />;
     // A finished route's summary, from History.
-    case 'RouteDetail': return <RouteDetail id={current.params!.id as string} />;
-    case 'AddStops': return <AddStops name={current.params!.name as string} date={current.params!.date as string} routeId={current.params?.routeId as string | undefined} />;
-    case 'RoutePreview': return <RoutePreview name={current.params?.name as string | undefined} date={current.params?.date as string | undefined} ids={current.params?.ids as string[] | undefined} routeId={current.params?.routeId as string | undefined} />;
+    case 'RouteDetail': return <RouteDetail id={current.params.id} />;
+    case 'AddStops': return <AddStops name={current.params.name} date={current.params.date} routeId={current.params.routeId} />;
+    case 'RoutePreview': return <RoutePreview name={current.params?.name} date={current.params?.date} ids={current.params?.ids} routeId={current.params?.routeId} />;
     case 'LiveNavigation': return <LiveNavigation />;
     // The screens below stay mounted and reload on focus, so going back is enough.
-    case 'DeliveryDetail': return <DeliveryDetail id={current.params!.id as string} initialStep={current.params?.step as 'proof' | 'fail' | undefined} onDone={goBack} />;
-    case 'RouteComplete': return <RouteComplete routeId={current.params!.routeId as string} />;
+    case 'DeliveryDetail': return <DeliveryDetail id={current.params.id} initialStep={current.params.step} onDone={goBack} />;
+    case 'RouteComplete': return <RouteComplete routeId={current.params.routeId} />;
     case 'History': return <History />;
     case 'Reports': return <Reports />;
     case 'SubscriptionScreen': return <SubscriptionScreen />;
