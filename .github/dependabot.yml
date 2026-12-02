@@ -1,0 +1,32 @@
+version: 2
+updates:
+  # Rider app: one grouped pull request a week for minor/patch updates.
+  # Packages pinned by the Expo SDK (the ignore list below: Expo, React, React Native and the libraries listed in
+  # expo/bundledNativeModules.json) are NOT updated here: they must move together with the SDK (`npx expo install --fix`),
+  # so Dependabot would only open pull requests that break `expo-doctor`. Update them when you upgrade the SDK.
+  - package-ecosystem: npm
+    directory: /rider-app
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      rider-app-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: expo
+      - dependency-name: expo-*
+      - dependency-name: "@expo/*"
+      - dependency-name: react
+      - dependency-name: react-dom
+      - dependency-name: react-native
+      - dependency-name: react-native-*
+      - dependency-name: "@react-native/*"
+      - dependency-name: eslint-config-expo
+      - dependency-name: "@react-native-async-storage/async-storage"
+      - dependency-name: "@react-native-community/netinfo"
+      - dependency-name: "@shopify/flash-list"
+      - dependency-name: "@sentry/react-native"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
