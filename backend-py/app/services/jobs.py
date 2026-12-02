@@ -6,6 +6,10 @@ FOR UPDATE SKIP LOCKED, and a job whose worker died is queued again after STALE_
 
 P7.3: emails, report PDFs and the hourly maintenance run here too. A handler registered with `retries` is tried again
 later (runAfter) when it fails; scheduled jobs use a unique dedupKey so that, with several workers, each runs once.
+
+Serverless (Vercel, JOBS_INLINE): there is no worker. A job is run by the API invocation that queued it (right away for
+run_and_wait, in the background for the rest, which the drain middleware keeps alive); GET /v2/jobs/{id} and the cron
+route (routers/internal.py) pick up anything that was left behind. The queue, the claim and the retries are the same.
 """
 from __future__ import annotations
 
@@ -19,6 +23,8 @@ from typing import Any
 
 from prisma.errors import UniqueViolationError
 
+from .. import background
+from ..config import env
 from ..db import as_json, db
 from ..errors import AppError, not_found
 from ..http import now
@@ -55,15 +61,19 @@ def serialize(job: Any) -> dict:
             "createdAt": job.createdAt, "startedAt": job.startedAt, "finishedAt": job.finishedAt}
 
 
-async def enqueue(job_type: str, payload: dict, *, rider_id: str | None = None, route_id: str | None = None, dedup_key: str | None = None) -> Any:
-    return await db.job.create(data={"id": new_id(), "type": job_type, "input": as_json(payload), "riderId": rider_id, "routeId": route_id,
-                                     "dedupKey": dedup_key})
+async def enqueue(job_type: str, payload: dict, *, rider_id: str | None = None, route_id: str | None = None, dedup_key: str | None = None,
+                  kick: bool = True) -> Any:
+    job = await db.job.create(data={"id": new_id(), "type": job_type, "input": as_json(payload), "riderId": rider_id, "routeId": route_id,
+                                    "dedupKey": dedup_key})
+    if kick and env.JOBS_INLINE:
+        background.spawn(run_one(job.id), f"run job {job_type}")
+    return job
 
 
 async def schedule_once(job_type: str, dedup_key: str, payload: dict | None = None) -> bool:
     """Queues a scheduled job unless one with this key already exists (another worker queued it first)."""
     try:
-        await enqueue(job_type, payload or {}, dedup_key=dedup_key)
+        await enqueue(job_type, payload or {}, dedup_key=dedup_key, kick=False)  # the cron route / worker runs it
         return True
     except UniqueViolationError:
         return False
@@ -73,7 +83,20 @@ async def get_for(actor: dict, job_id: str) -> dict:
     job = await db.job.find_first(where={"id": job_id, "riderId": actor["id"]})
     if not job:
         raise not_found("Job")
+    if env.JOBS_INLINE and job.status in ("queued", "running"):
+        job = await _nudge(job)
     return serialize(job)
+
+
+async def _nudge(job: Any) -> Any:
+    """Serverless: the invocation that queued this job may have ended before running it (or died while running it), and
+    there is no worker to notice. The app is polling anyway, so this is the moment to start it again."""
+    if job.status == "running" and job.startedAt and job.startedAt < now() - STALE_AFTER:
+        await requeue_stale()
+        job = await db.job.find_unique(where={"id": job.id}) or job
+    if job.status == "queued":
+        background.spawn(run_one(job.id), f"run job {job.type}")  # claimed once, so a second kick does nothing
+    return job
 
 
 def _planning_failed() -> AppError:
@@ -89,21 +112,34 @@ async def run_and_wait(job_type: str, payload: dict, *, rider_id: str | None, ti
     """Enqueues and waits for the worker's answer (v1 build/optimise, report PDFs). 503 when no worker answered in time.
 
     An AppError raised by the job (e.g. a plan limit) reaches the caller as it was raised."""
-    job = await enqueue(job_type, payload, rider_id=rider_id)
+    job = await enqueue(job_type, payload, rider_id=rider_id, kick=False)
+    if env.JOBS_INLINE:
+        # No worker: run it here, in this request. (If someone else claimed it first, the loop below waits for them.)
+        await run_one(job.id)
+        done, result = _settled(await db.job.find_unique(where={"id": job.id}), failed)
+        if done:
+            return result
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout_s
     while loop.time() < deadline:
         await asyncio.sleep(WAIT_POLL_SECONDS)
-        row = await db.job.find_unique(where={"id": job.id})
-        if row and row.status == "done":
-            return row.result
-        if row and row.status == "failed":
-            raised = (row.result or {}).get("appError") if isinstance(row.result, dict) else None
-            if raised:
-                raise AppError(raised["status"], raised["code"], raised["message"], raised.get("details"))
-            raise failed()
+        done, result = _settled(await db.job.find_unique(where={"id": job.id}), failed)
+        if done:
+            return result
     log(logging.ERROR, "Job not finished in time (is the worker running?)", jobId=job.id, type=job_type)
     raise busy()
+
+
+def _settled(row: Any, failed: Callable[[], AppError]) -> tuple[bool, Any]:
+    """(True, result) when the job is done; raises what a failed job raised; (False, None) while it is still pending."""
+    if row and row.status == "done":
+        return True, row.result
+    if row and row.status == "failed":
+        raised = (row.result or {}).get("appError") if isinstance(row.result, dict) else None
+        if raised:
+            raise AppError(raised["status"], raised["code"], raised["message"], raised.get("details"))
+        raise failed()
+    return False, None
 
 
 _CLAIM = """
@@ -114,9 +150,17 @@ RETURNING "id"
 """
 
 
-async def run_one() -> bool:
-    """Claims and runs the oldest queued job. False when there was none."""
-    rows = await db.query_raw(_CLAIM)
+_CLAIM_ONE = """
+UPDATE "jobs" SET "status" = 'running', "startedAt" = timezone('utc', now()), "attempts" = "attempts" + 1
+WHERE "id" = (SELECT "id" FROM "jobs" WHERE "id" = $1 AND "status" = 'queued' AND ("runAfter" IS NULL OR "runAfter" <= timezone('utc', now()))
+              FOR UPDATE SKIP LOCKED)
+RETURNING "id"
+"""
+
+
+async def run_one(job_id: str | None = None) -> bool:
+    """Claims and runs the oldest queued job, or this one when `job_id` is given. False when there was nothing to claim."""
+    rows = await db.query_raw(_CLAIM_ONE, job_id) if job_id else await db.query_raw(_CLAIM)
     if not rows:
         return False
     job = await db.job.find_unique(where={"id": rows[0]["id"]})

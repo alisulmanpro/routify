@@ -2,7 +2,31 @@
 name = "routify-api"
 version = "2.0.0"
 description = "Routify / Delivery Planner REST API (FastAPI + Prisma + PostgreSQL)"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.14"
+# Same list as requirements.txt (tests/test_vercel.py keeps them equal): Vercel installs from this file, Render and CI from requirements.txt.
+dependencies = [
+    "fastapi==0.143.0",
+    "starlette==1.7.0",
+    "uvicorn[standard]==0.54.0",
+    "pydantic==2.14.0",
+    "orjson==3.12.0",
+    "prisma==0.15.0",
+    "python-dotenv==1.2.4",
+    "PyJWT==2.15.1",
+    "bcrypt==5.0.0",
+    "python-multipart==0.0.32",
+    "httpx==0.28.1",
+    "redis==6.4.0",
+    "sentry-sdk==2.70.0",
+    "reportlab==5.0.1",
+    "pypdf==6.20.0",
+    "python-docx==1.2.0",
+    "openpyxl==3.1.5",
+    "xlrd==2.0.2",
+    "app-store-server-library==3.1.2",
+    "google-auth==2.62.0",
+    "pymongo==4.18.3",
+]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -13,3 +37,10 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 160
 target-version = "py311"
+
+# Vercel (see scripts/vercel_build.py): FastAPI app, and the build step that generates the Prisma client and creates the database tables.
+[tool.vercel]
+entrypoint = "app.main:app"
+
+[tool.vercel.scripts]
+build = "python scripts/vercel_build.py"
