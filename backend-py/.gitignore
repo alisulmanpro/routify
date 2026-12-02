@@ -10,3 +10,7 @@ tests/tmp-uploads/
 secrets/
 *service-account*.json
 .prisma-cache/
+# Vercel build output (scripts/vercel_build.py): generated Prisma client, query engine
+_vendor/
+prisma-query-engine-*
+.vercel/

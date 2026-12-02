@@ -18,10 +18,10 @@ from .db import connect, disconnect, is_ready
 from .errors import AppError, error_body
 from .http import ApiJSONResponse, respond
 from .logger import log
-from .middleware import ApiRateLimitMiddleware, BodyLimitMiddleware, EdgeMiddleware
+from .middleware import ApiRateLimitMiddleware, BodyLimitMiddleware, DrainMiddleware, EdgeMiddleware
 from .observability import init_sentry
 from .openapi import install_openapi
-from .routers import admin, auth, billing_webhooks, deliveries, rider_side, v2
+from .routers import admin, auth, billing_webhooks, deliveries, internal, rider_side, v2
 from .services import maintenance
 from .services.subscription_service import ensure_default_plans
 
@@ -94,6 +94,7 @@ def create_app(*, run_jobs: bool = True) -> FastAPI:
         api.include_router(router)
     app.include_router(api)
     app.include_router(v2.router, prefix="/api/v2")
+    app.include_router(internal.router)  # /internal/cron (Vercel cron; needs CRON_SECRET)
     if not env.is_production:
         install_openapi(app)
 
@@ -107,6 +108,8 @@ def create_app(*, run_jobs: bool = True) -> FastAPI:
     # JSON (route lists especially) shrinks several times; photos and PDFs are already compressed, so they are sent as they are.
     app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=6, exclude_content_types=(*DEFAULT_EXCLUDED_CONTENT_TYPES, "application/pdf"))
     app.add_middleware(EdgeMiddleware)
+    if env.JOBS_INLINE:
+        app.add_middleware(DrainMiddleware)  # outermost: runs after the response is sent (serverless has no worker)
     return app
 
 

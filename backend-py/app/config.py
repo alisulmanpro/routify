@@ -120,6 +120,10 @@ class Settings:
     WEB_CONCURRENCY: int
     GRACEFUL_SHUTDOWN_SECONDS: int
     WORKER_CONCURRENCY: int
+    ON_VERCEL: bool
+    JOBS_INLINE: bool
+    JOB_DRAIN_SECONDS: int
+    CRON_SECRET: str
     LOG_SHIP_URL: str
     LOG_SHIP_TOKEN: str
     ALERT_WEBHOOK_URL: str
@@ -171,7 +175,10 @@ class Settings:
 
 def load_settings() -> Settings:
     _problems.clear()
-    node_env = _enum("NODE_ENV", ("development", "test", "production"), os.environ.get("APP_ENV") or "development")
+    # On Vercel (the VERCEL variable is always set there) the default is production, so a forgotten NODE_ENV never opens the docs or the mock store.
+    on_vercel = bool(os.environ.get("VERCEL"))
+    jobs_inline = _bool("JOBS_INLINE")
+    node_env = _enum("NODE_ENV", ("development", "test", "production"), os.environ.get("APP_ENV") or ("production" if on_vercel else "development"))
     is_production = node_env == "production"
 
     admin_email = _str("ADMIN_EMAIL")
@@ -241,6 +248,13 @@ def load_settings() -> Settings:
         GRACEFUL_SHUTDOWN_SECONDS=_int("GRACEFUL_SHUTDOWN_SECONDS", 25, lo=1, hi=300),
         # Jobs one worker process runs at a time (emails and PDFs wait on the network; plans use a thread each).
         WORKER_CONCURRENCY=_int("WORKER_CONCURRENCY", 2, lo=1, hi=16),
+        # Serverless (Vercel): there is no worker process. JOBS_INLINE runs each job inside the API invocation that queued it
+        # (and keeps the invocation alive for up to JOB_DRAIN_SECONDS until it is done); GET /internal/cron (CRON_SECRET) retries
+        # stuck jobs and queues the scheduled ones. Default: on when running on Vercel, off everywhere else.
+        ON_VERCEL=on_vercel,
+        JOBS_INLINE=on_vercel if jobs_inline is None else jobs_inline,
+        JOB_DRAIN_SECONDS=_int("JOB_DRAIN_SECONDS", 240, lo=5, hi=800),
+        CRON_SECRET=_str("CRON_SECRET", min_len=16) or "",
         # Log shipping: JSON lines POSTed in batches (e.g. Better Stack / Logtail HTTP source). Empty = stdout only.
         LOG_SHIP_URL=_str("LOG_SHIP_URL") or "",
         LOG_SHIP_TOKEN=_str("LOG_SHIP_TOKEN") or "",
@@ -299,6 +313,9 @@ def load_settings() -> Settings:
         missing = [n for n in ("S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY") if not getattr(settings, n)]
         if missing:
             raise ConfigError(f"STORAGE_BACKEND=s3 needs {', '.join(missing)}")
+    if settings.ON_VERCEL and settings.STORAGE_BACKEND == "local":
+        raise ConfigError("Vercel has no persistent disk: set S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY "
+                          "(Cloudflare R2 or any S3 bucket) so proof photos and report PDFs are stored there")
     if settings.ROUTING_PROVIDER == "osrm" and not settings.OSRM_URL:
         raise ConfigError("OSRM_URL (our own OSRM, see infra/routing) is required when ROUTING_PROVIDER=osrm")
     if is_production and settings.COOKIE_SAMESITE == "none" and cookie_secure is False:

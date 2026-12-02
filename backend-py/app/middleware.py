@@ -11,7 +11,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from . import metrics, redis_client, timing
+from . import background, metrics, redis_client, timing
 from .config import env
 from .errors import AppError, error_body
 from .http import dumps
@@ -347,3 +347,19 @@ class BodyLimitMiddleware:
             return message
 
         await self.app(scope, limited_receive, send)
+
+
+class DrainMiddleware:
+    """Serverless: after the response has been sent, keeps the invocation alive until the work this request started (a job
+    running in the background, an email being queued) has finished, up to JOB_DRAIN_SECONDS. Without it the function is
+    frozen as soon as the response is out and that work would stop half way."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            if scope["type"] == "http":
+                await background.drain(env.JOB_DRAIN_SECONDS)
