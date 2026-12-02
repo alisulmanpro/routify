@@ -26,6 +26,11 @@ updates:
       - dependency-name: "@react-native-community/netinfo"
       - dependency-name: "@shopify/flash-list"
       - dependency-name: "@sentry/react-native"
+      # Major jumps of the lint/type toolchain break `expo lint` (TypeScript 7 + ESLint 10 did on 2026-12-02): update them by hand.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
