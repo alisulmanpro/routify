@@ -27,12 +27,12 @@ Run lint and typecheck before declaring any task done.
 
 ## Navigation & Routing
 
-**This project does NOT use Expo Router.** Navigation is a small custom
-stack-per-tab router in `src/lib/nav.tsx` (`NavProvider`/`useNav`), rendered from
-`App.tsx`. There is no `src/app/` directory - do not create one or add
-`expo-router` unless you are deliberately migrating the whole app's navigation (a
-large change; check with the user first). To add a new screen: create it under
-`src/screens/`, add a `case` for it in `App.tsx`'s `ScreenRouter`, and call
+**This project does NOT use Expo Router.** Navigation is `useNav()` in `src/lib/nav.tsx`, a thin API on top of React
+Navigation: every tab is a native stack, and `App.tsx` renders the screen from `ScreenRouter`. There is no `src/app/`
+directory - do not create one or add `expo-router` unless you are deliberately migrating the whole app's navigation (a
+large change; check with the user first). Screens and their parameters are typed (`ScreenParams` in `src/lib/nav.tsx`),
+so a wrong `navigate()` call fails `tsc`. To add a screen: create it under `src/screens/`, add it to `ScreenParams` and
+`SCREEN_NAMES` in `src/lib/nav.tsx`, add a `case` for it in `ScreenRouter` (`App.tsx`), and call
 `navigate('YourScreenName', params)` from `useNav()` wherever it should be reachable.
 
 ## Building with EAS
