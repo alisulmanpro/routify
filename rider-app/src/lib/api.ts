@@ -3,6 +3,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { resolveApiUrl } from './config';
 import { secureDelete, secureGet, secureSet } from './secureStorage';
 import { cacheDirectory, copyAsync, deleteAsync, FileSystemUploadType, uploadAsync } from 'expo-file-system/legacy';
+import { recordRequest } from './sentry';
 
 // Release builds need an https address (lib/config.ts); ConfigGate shows a message when it is missing or wrong.
 const resolvedApiUrl = resolveApiUrl(process.env.EXPO_PUBLIC_API_URL, __DEV__);
@@ -168,7 +169,21 @@ type Payload<T> = { data: T; meta?: { page: number; limit: number; total: number
 /** "/v2/..." goes to /api/v2, everything else to /api/v1. */
 const urlFor = (path: string) => `${API_URL}${path.startsWith('/v2/') ? '/api' : '/api/v1'}${path}`;
 
+/** One request, with monitoring: how long it took and how it ended (see recordRequest in sentry.ts). */
 async function send(path: string, opts: Options): Promise<Response> {
+  const method = opts.method || 'GET';
+  const started = Date.now();
+  try {
+    const res = await sendWithRetries(path, opts);
+    recordRequest({ method, path, status: res.status, ms: Date.now() - started });
+    return res;
+  } catch (err) {
+    if (err instanceof NetworkError) recordRequest({ method, path, ms: Date.now() - started, failure: err.timedOut ? 'timeout' : 'offline' });
+    throw err;
+  }
+}
+
+async function sendWithRetries(path: string, opts: Options): Promise<Response> {
   await loadTokens();
   const url = new URL(urlFor(path));
   for (const [k, v] of Object.entries(opts.query || {})) if (v !== undefined && v !== '') url.searchParams.set(k, String(v));

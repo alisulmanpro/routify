@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import { get, post, setAuthChangeHandler, setTokens, getTokens, onOnlineChange, ApiRequestError } from './api';
 import { secureDelete, secureGet, secureSet } from './secureStorage';
 import { forgetRider } from './revenuecat';
+import { setMonitoringUser } from './sentry';
 import type { User } from './types';
 
 type AuthState = { user: User | null; loading: boolean };
@@ -79,6 +80,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const userId = state.user?.id;
+  // Crash reports say which rider they belong to (id only), and stop once the rider signs out.
+  useEffect(() => { setMonitoringUser(userId ?? null); }, [userId]);
   const logout = useCallback(async () => {
     if (userId && !(await confirmUnsynced(userId))) return;
     await forgetRider();
