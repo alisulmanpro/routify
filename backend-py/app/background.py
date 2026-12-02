@@ -28,7 +28,7 @@ async def wait_all() -> None:
 
     while _tasks:
         await asyncio.gather(*list(_tasks), return_exceptions=True)
-    await jobs.wait_idle(("send_email", "password_reset_code"))
+    await jobs.wait_idle(("send_email", "password_reset_code", "signup_code"))
 
 
 async def drain(timeout_s: float) -> None:

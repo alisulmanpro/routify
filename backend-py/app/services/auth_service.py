@@ -62,7 +62,7 @@ async def _assert_password_policy(password: str) -> None:
         raise validation_error([{"path": "password", "message": message}], message)
 
 
-async def create_rider_account(*, full_name: str, email: str, password: str, phone: str | None = None) -> Any:
+async def create_rider_account(*, full_name: str, email: str, password: str, phone: str | None = None, email_verified: bool = False) -> Any:
     """Creates a rider account with its own free-trial subscription.
 
     Every rider is fully independent: there is no organization or team concept anywhere in this app.
@@ -80,6 +80,7 @@ async def create_rider_account(*, full_name: str, email: str, password: str, pho
         user = await db.user.create(data={
             "id": user_id, "fullName": full_name, "phone": phone, "email": email, "passwordHash": password_hash, "role": "rider",
             "currency": settings["defaultCurrency"], "routePreference": settings["route"]["defaultPreference"],
+            "emailVerifiedAt": now() if email_verified else None,
         })
     except UniqueViolationError:
         raise conflict("An account with this email already exists", "EMAIL_TAKEN") from None
@@ -101,10 +102,97 @@ async def _issue_tokens(user: Any, *, family: str | None = None, user_agent: str
 
 
 async def register(data: dict, ctx: dict) -> dict:
-    user = await create_rider_account(full_name=data["fullName"], email=data["email"], password=data["password"])
+    """Creates the account. When sign-up needs an emailed code (env.signup_needs_code) the code from start_signup must come along."""
+    verified = False
+    if env.signup_needs_code:
+        code = data.get("code")
+        if not code:
+            raise AppError(400, "EMAIL_CODE_REQUIRED", "Confirm your email first: we send a 6-digit code when you start signing up. "
+                                                       "If you keep seeing this, update the app.")
+        # Check everything that can be fixed by retyping before the code is used up, so a typo in the password costs no new code.
+        await _assert_password_policy(data["password"])
+        if await db.user.find_unique(where={"email": data["email"].lower()}):
+            raise conflict("An account with this email already exists", "EMAIL_TAKEN")
+        row = await _check_signup_code(data["email"], code)
+        if not await db.signupcode.update_many(where={"id": row.id, "usedAt": None}, data={"usedAt": now()}):
+            raise _invalid_signup_code()  # a parallel request used it first
+        verified = True
+    user = await create_rider_account(full_name=data["fullName"], email=data["email"], password=data["password"], email_verified=verified)
     tokens = await _issue_tokens(user, user_agent=ctx.get("userAgent"))
     await _send_welcome(user)
     return {"user": serialize_user(user), **tokens}
+
+
+# ---------- Sign-up email code ----------
+# Same shape as the password reset code: 6 digits, only an HMAC stored, a few guesses per code, a new code kills the old one.
+# Step 1 (start_signup) emails the code, step 2 (verify_signup_code) lets the app check it before asking for a password,
+# step 3 is register() with the same code.
+
+SIGNUP_MAX_ATTEMPTS = 5
+
+
+def _signup_code_hash(email: str, code: str) -> str:
+    return hmac.new(env.JWT_REFRESH_SECRET.encode(), f"signup:{email.lower()}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def _invalid_signup_code() -> AppError:
+    return AppError(400, "INVALID_SIGNUP_CODE", "This code is invalid or has expired. Request a new one.")
+
+
+async def start_signup(*, full_name: str, email: str, ctx: dict) -> dict:
+    """Step 1: refuses an address that already has an account, then queues the code email. The job makes the code, so it
+    never sits in the job queue. With verification off it only checks the address, and the app goes straight to the password."""
+    email = email.lower()
+    if await db.user.find_unique(where={"email": email}):
+        raise conflict("An account with this email already exists", "EMAIL_TAKEN")
+    if not env.signup_needs_code:
+        return {"verificationRequired": False}
+    spawn(jobs.enqueue("signup_code", {"email": email, "name": full_name, "ip": ctx.get("ip")}), "queue sign-up code email")
+    return {"verificationRequired": True, "sent": True, "expiresInMinutes": env.SIGNUP_CODE_TTL_MINUTES}
+
+
+@jobs.handler("signup_code", retries=2)
+async def _signup_code_job(payload: dict) -> None:
+    await _send_signup_code(payload["email"], payload.get("name") or "", payload.get("ip"))
+
+
+async def _send_signup_code(email: str, name: str, ip: str | None) -> None:
+    if await db.user.find_unique(where={"email": email}):
+        return  # someone finished signing up with it in the meantime
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    await db.signupcode.update_many(where={"email": email, "usedAt": None}, data={"usedAt": now()})
+    await db.signupcode.create(data={
+        "id": new_id(), "email": email, "codeHash": _signup_code_hash(email, code),
+        "expiresAt": now() + timedelta(minutes=env.SIGNUP_CODE_TTL_MINUTES), "ip": (ip or "")[:64] or None,
+    })
+    platform = (await get_settings())["platform"]
+    await send_email(emails.signup_code(to=email, name=name or "there", code=code, minutes=env.SIGNUP_CODE_TTL_MINUTES, platform=platform["name"]))
+
+
+async def _check_signup_code(email: str, code: str) -> Any:
+    """Counts the attempt before comparing, so parallel guesses cannot exceed the budget. Every failure looks the same."""
+    email = email.lower()
+    row = await db.signupcode.find_first(where={"email": email, "usedAt": None, "expiresAt": {"gt": now()}}, order={"createdAt": "desc"})
+    if not row:
+        raise _invalid_signup_code()
+    claimed = await db.signupcode.update_many(where={"id": row.id, "usedAt": None, "attempts": {"lt": SIGNUP_MAX_ATTEMPTS}},
+                                              data={"attempts": {"increment": 1}})
+    if not claimed:
+        raise _invalid_signup_code()
+    if not hmac.compare_digest(row.codeHash, _signup_code_hash(email, code)):
+        if row.attempts + 1 >= SIGNUP_MAX_ATTEMPTS:
+            await db.signupcode.update_many(where={"id": row.id, "usedAt": None}, data={"usedAt": now()})
+        raise _invalid_signup_code()
+    return row
+
+
+async def verify_signup_code(email: str, code: str) -> dict:
+    """Step 2: lets the app confirm the code before asking for a password. The code stays valid for register()."""
+    if not env.signup_needs_code:
+        raise AppError(400, "VERIFICATION_NOT_REQUIRED", "Sign-up does not need an email code right now.")
+    row = await _check_signup_code(email, code)
+    await db.signupcode.update(where={"id": row.id}, data={"attempts": 0})
+    return {"valid": True, "expiresAt": row.expiresAt}
 
 
 async def _send_welcome(user: Any) -> None:

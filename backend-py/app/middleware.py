@@ -278,6 +278,8 @@ async def limit_rider(actor: dict, limiter: RateLimiter, cost: int = 1) -> None:
 email_taken_limiter = RateLimiter("email-taken", 60 * 60, 5, "Too many sign-up attempts. Please try again later or sign in instead.")
 # Keyed by the email address, not the IP: caps the codes one inbox can receive.
 reset_email_limiter = RateLimiter("reset-email", 60 * 60, 5, "Too many reset requests for this email. Please try again later.")
+# Same idea for sign-up codes: one inbox cannot be flooded with codes from many IPs.
+signup_email_limiter = RateLimiter("signup-email", 60 * 60, 5, "Too many sign-up codes requested for this email. Please try again later.")
 
 
 async def limit(request: Request, limiter: RateLimiter) -> None:

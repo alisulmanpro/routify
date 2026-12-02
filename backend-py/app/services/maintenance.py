@@ -21,6 +21,7 @@ async def run_maintenance() -> None:
     await db.geocodecache.delete_many(where={"expiresAt": {"lt": now()}})
     await db.refreshtoken.delete_many(where={"expiresAt": {"lt": now() - timedelta(days=7)}})
     await db.passwordreset.delete_many(where={"expiresAt": {"lt": now() - timedelta(days=1)}})
+    await db.signupcode.delete_many(where={"expiresAt": {"lt": now() - timedelta(days=1)}})
     await db.ratelimit.delete_many(where={"resetAt": {"lt": now()}, "OR": [{"lockedUntil": None}, {"lockedUntil": {"lt": now()}}]})
     await db.idempotencykey.delete_many(where={"expiresAt": {"lt": now()}})
     await db.requestminute.delete_many(where={"minute": {"lt": now() - timedelta(days=7)}})

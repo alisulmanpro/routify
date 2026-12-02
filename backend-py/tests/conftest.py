@@ -59,6 +59,7 @@ os.environ["ROUTING_PROVIDER"] = "none"
 os.environ["OSRM_URL"] = ""
 os.environ["VROOM_URL"] = ""
 os.environ["EMAIL_PROVIDER"] = "console"  # and never send real email
+os.environ["SIGNUP_EMAIL_VERIFICATION"] = "auto"  # no code at sign-up with console mail; tests of the code switch it on
 for _name in ("REVENUECAT_SECRET_API_KEY", "REVENUECAT_WEBHOOK_AUTH", "GOOGLE_MAPS_API_KEY"):
     os.environ[_name] = ""
 

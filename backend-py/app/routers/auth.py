@@ -9,13 +9,14 @@ from ..auth import authenticate, ctx
 from ..config import env
 from ..errors import AppError, unauthorized
 from ..http import ApiJSONResponse, ok, respond
-from ..middleware import auth_limiter, email_taken_limiter, limit, reset_email_limiter
+from ..middleware import auth_limiter, email_taken_limiter, limit, reset_email_limiter, signup_email_limiter
 from ..services import auth_service as auth
 from ..validation import Email, Phone, Schema, Trimmed, validate
 
 router = APIRouter(prefix="/auth")
 COOKIE = "dp_rt"
 Password = Annotated[str, StringConstraints(min_length=6, max_length=128)]
+SixDigitCode = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6}$")]
 
 
 class RegisterBody(Schema):
@@ -25,12 +26,24 @@ class RegisterBody(Schema):
     email: Email
     password: Password
     confirmPassword: str
+    # The emailed code from /register/start. Required while sign-up needs email verification, ignored otherwise.
+    code: SixDigitCode | None = None
 
     @model_validator(mode="after")
     def passwords_match(self):
         if self.password != self.confirmPassword:
             raise ValueError("Passwords do not match")
         return self
+
+
+class SignupStartBody(Schema):
+    fullName: Trimmed(2, 120)
+    email: Email
+
+
+class SignupVerifyBody(Schema):
+    email: Email
+    code: SixDigitCode
 
 
 class LoginBody(Schema):
@@ -66,7 +79,7 @@ class PasswordBody(Schema):
     client: Literal["mobile", "web"] = "mobile"
 
 
-ResetCode = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6}$")]
+ResetCode = SixDigitCode
 
 
 class ForgotBody(Schema):
@@ -124,6 +137,31 @@ async def register(request: Request):
         if error.code == "EMAIL_TAKEN":
             await email_taken_limiter.check(request.state.ip)
         raise
+
+
+# Sign-up in three steps: name + email → emailed 6-digit code → password (the code is sent again with it).
+@router.post("/register/start")
+async def register_start(request: Request):
+    await limit(request, auth_limiter)
+    body = (await validate(request, body=SignupStartBody))["body"]
+    if await email_taken_limiter.exceeded(request.state.ip):
+        raise AppError(429, "RATE_LIMITED", email_taken_limiter.message)
+    if env.signup_needs_code:
+        # Per address as well as per IP, so nobody can flood one inbox with codes from many IPs.
+        await signup_email_limiter.check(body.email.lower())
+    try:
+        return respond(await auth.start_signup(full_name=body.fullName, email=body.email, ctx=ctx(request)))
+    except AppError as error:
+        if error.code == "EMAIL_TAKEN":
+            await email_taken_limiter.check(request.state.ip)
+        raise
+
+
+@router.post("/register/verify")
+async def register_verify(request: Request):
+    await limit(request, auth_limiter)
+    body = (await validate(request, body=SignupVerifyBody))["body"]
+    return respond(await auth.verify_signup_code(body.email, body.code))
 
 
 @router.post("/login")

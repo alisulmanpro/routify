@@ -32,6 +32,18 @@ def password_reset_code(*, to: str, name: str, code: str, minutes: int, platform
     return EmailMessage(to=to, to_name=_single_line(name), subject=f"Your {_single_line(platform)} password reset code", text=text, html=html)
 
 
+def signup_code(*, to: str, name: str, code: str, minutes: int, platform: str) -> EmailMessage:
+    text = (f"Hi {name},\n\nUse this code to finish creating your {platform} account:\n\n    {code}\n\n"
+            f"It expires in {minutes} minutes and can be used once.\n\n"
+            "If you did not try to create an account, you can ignore this email: nothing was created.\n")
+    html = _layout(platform, "Confirm your email", f"""
+<p style="margin:0 0 16px;font-size:14px">Hi {escape(name)}, use this code to finish creating your account:</p>
+<p style="margin:0 0 16px;font-size:32px;font-weight:bold;letter-spacing:8px;color:{ORANGE}">{escape(code)}</p>
+<p style="margin:0 0 16px;font-size:14px">It expires in {minutes} minutes and can be used once.</p>
+<p style="margin:0;font-size:12px;color:#64748b">If you did not try to create an account, ignore this email: nothing was created.</p>""")
+    return EmailMessage(to=to, to_name=_single_line(name), subject=f"Your {_single_line(platform)} verification code", text=text, html=html)
+
+
 def password_changed(*, to: str, name: str, platform: str, support_email: str | None) -> EmailMessage:
     contact = f" contact {support_email}" if support_email else " reset your password right away"
     text = (f"Hi {name},\n\nThe password for your {platform} account was just changed, and every other device was signed out.\n\n"
