@@ -55,8 +55,9 @@ def create_app(*, run_jobs: bool = True) -> FastAPI:
             await flusher
             await disconnect()
 
+    docs = not env.is_production or env.ENABLE_DOCS
     app = FastAPI(title="Routify API", version="2.0.0", lifespan=lifespan, redirect_slashes=False,
-                  docs_url=None if env.is_production else "/docs", redoc_url=None, openapi_url=None if env.is_production else "/openapi.json")
+                  docs_url="/docs" if docs else None, redoc_url=None, openapi_url="/openapi.json" if docs else None)
 
     @app.exception_handler(AppError)
     async def app_error(_request: Request, error: AppError):
@@ -95,7 +96,7 @@ def create_app(*, run_jobs: bool = True) -> FastAPI:
     app.include_router(api)
     app.include_router(v2.router, prefix="/api/v2")
     app.include_router(internal.router)  # /internal/cron (Vercel cron; needs CRON_SECRET)
-    if not env.is_production:
+    if docs:
         install_openapi(app)
 
     # Added inner → outer: rate limit runs inside CORS, so preflights are never counted.
