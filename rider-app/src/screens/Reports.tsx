@@ -153,13 +153,13 @@ export default function Reports() {
               <Text style={[s.section, { marginTop: 0 }]}>Daily PDF reports</Text>
             </View>
             <View style={s.dateRow}>
-              <Pressable onPress={() => shift(-1)} hitSlop={6} style={s.step} accessibilityLabel="Previous day"><Ionicons name="chevron-back" size={20} color={c.text} /></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => shift(-1)} hitSlop={6} style={s.step} accessibilityLabel="Previous day"><Ionicons name="chevron-back" size={20} color={c.text} /></Pressable>
               <Text style={s.dateText}>{reportDate === todayKey() ? 'Today' : reportDate === dayKey(-1) ? 'Yesterday' : shortDate(reportDate)}</Text>
-              <Pressable onPress={() => shift(1)} disabled={reportDate === todayKey()} hitSlop={6} style={[s.step, reportDate === todayKey() && { opacity: 0.35 }]} accessibilityLabel="Next day"><Ionicons name="chevron-forward" size={20} color={c.text} /></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => shift(1)} disabled={reportDate === todayKey()} hitSlop={6} style={[s.step, reportDate === todayKey() && { opacity: 0.35 }]} accessibilityLabel="Next day"><Ionicons name="chevron-forward" size={20} color={c.text} /></Pressable>
             </View>
             <LightButton title="Generate report for this day" onPress={() => void generate()} loading={busy} style={{ marginTop: 12 }} />
             {reports.map((row, i) => (
-              <Pressable key={row.id} onPress={() => open(row)} style={({ pressed }) => [s.reportRow, i > 0 && s.divider, pressed && { opacity: 0.7 }]}>
+              <Pressable accessibilityRole="button" key={row.id} onPress={() => open(row)} style={({ pressed }) => [s.reportRow, i > 0 && s.divider, pressed && { opacity: 0.7 }]}>
                 <Ionicons name="document-text-outline" size={22} color={c.text} />
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{shortDate(row.date)}</Text>

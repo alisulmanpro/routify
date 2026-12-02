@@ -81,7 +81,7 @@ export default function History() {
               <Text style={s.title}>History</Text>
               {/* Not in the design: clearing finished work, as before. */}
               {routes?.length ? (
-                <Pressable onPress={confirmClearHistory} hitSlop={8} accessibilityLabel="Clear history">
+                <Pressable accessibilityRole="button" onPress={confirmClearHistory} hitSlop={8} accessibilityLabel="Clear history">
                   <Text style={{ color: c.danger, fontSize: 15, fontWeight: '600' }}>Clear</Text>
                 </Pressable>
               ) : null}
@@ -103,7 +103,7 @@ export default function History() {
         renderItem={({ item, index }) => {
           const stops = item.progress.total;
           return (
-            <Pressable onPress={() => navigate('RouteDetail', { id: item.id })} style={({ pressed }) => [s.row, index > 0 && s.divider, pressed && { opacity: 0.7 }]}>
+            <Pressable accessibilityRole="button" onPress={() => navigate('RouteDetail', { id: item.id })} style={({ pressed }) => [s.row, index > 0 && s.divider, pressed && { opacity: 0.7 }]}>
               <View style={{ flex: 1, marginRight: 12 }}>
                 <Text style={s.name} numberOfLines={1}>{item.name || 'Route'}</Text>
                 <Text style={s.meta}>{stops} stop{stops === 1 ? '' : 's'}{item.distanceKm > 0 ? ` · ${Math.round(item.distanceKm)} km` : ''}</Text>

@@ -36,11 +36,11 @@ export default function DatePicker({ value, onChange, min = todayKey(), light: i
   return (
     <View style={s.box}>
       <View style={s.head}>
-        <Pressable onPress={() => shift(-1)} disabled={!canGoBack} hitSlop={10} style={[s.arrow, !canGoBack && { opacity: 0.3 }]} accessibilityLabel="Previous month">
+        <Pressable accessibilityRole="button" onPress={() => shift(-1)} disabled={!canGoBack} hitSlop={10} style={[s.arrow, !canGoBack && { opacity: 0.3 }]} accessibilityLabel="Previous month">
           <Ionicons name="chevron-back" size={18} color={t.text} />
         </Pressable>
         <Text style={s.month}>{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</Text>
-        <Pressable onPress={() => shift(1)} hitSlop={10} style={s.arrow} accessibilityLabel="Next month">
+        <Pressable accessibilityRole="button" onPress={() => shift(1)} hitSlop={10} style={s.arrow} accessibilityLabel="Next month">
           <Ionicons name="chevron-forward" size={18} color={t.text} />
         </Pressable>
       </View>
@@ -51,7 +51,7 @@ export default function DatePicker({ value, onChange, min = todayKey(), light: i
           const past = key < min;
           const on = key === value;
           return (
-            <Pressable key={key} onPress={() => onChange(key)} disabled={past} style={s.cell} accessibilityLabel={fromDayKey(key).toDateString()}>
+            <Pressable accessibilityRole="button" key={key} onPress={() => onChange(key)} disabled={past} style={s.cell} accessibilityLabel={fromDayKey(key).toDateString()}>
               <View style={[s.day, key === today && s.today, on && s.dayOn]}>
                 <Text style={{ color: on ? t.onSelected : past ? t.muted : t.text, fontWeight: on ? '800' : '600', fontSize: 13 }}>{Number(key.slice(8))}</Text>
               </View>

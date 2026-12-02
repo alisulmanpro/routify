@@ -136,7 +136,7 @@ export function ServiceAreaProvider({ children }: { children: ReactNode }) {
       {/* design_pref "Location sheet · B Map-led", then "Choose delivery area" for Other area */}
       <Modal visible={!!prompt} transparent animationType="fade" onRequestClose={() => (choosing ? setChoosing(false) : void decline())} statusBarTranslucent>
         <View style={s.backdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => (choosing ? setChoosing(false) : void decline())} accessibilityLabel="Close" />
+          <Pressable accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={() => (choosing ? setChoosing(false) : void decline())} accessibilityLabel="Close" />
           {prompt && !choosing ? (
             <View style={s.sheet}>
               <View style={s.grabber} />
@@ -153,7 +153,7 @@ export function ServiceAreaProvider({ children }: { children: ReactNode }) {
               <LightButton title={`Yes, deliver in ${prompt.detected.city}`} onPress={accept} loading={saving} />
               <View style={{ flexDirection: 'row', gap: 12, marginTop: 12 }}>
                 <LightButton title="Other area" variant="outline" icon={<Ionicons name="search" size={20} color={c.text} />} onPress={() => setChoosing(true)} disabled={saving} style={{ flex: 1 }} />
-                <Pressable onPress={() => void decline()} disabled={saving} style={({ pressed }) => [s.notNow, pressed && { opacity: 0.85 }]}>
+                <Pressable accessibilityRole="button" onPress={() => void decline()} disabled={saving} style={({ pressed }) => [s.notNow, pressed && { opacity: 0.85 }]}>
                   <Text style={s.notNowText}>Not now</Text>
                 </Pressable>
               </View>
@@ -239,7 +239,7 @@ function AreaPicker({ detected, point, current, saving, onConfirm }: {
         <TextInput value={query} onChangeText={setQuery} placeholder="Search town, county or Eircode area" placeholderTextColor={c.placeholder}
           style={s.searchInput} autoCorrect={false} returnKeyType="search" />
         {searching ? <ActivityIndicator size="small" color={c.textSecondary} /> : query ? (
-          <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear"><Ionicons name="close-circle" size={20} color={c.placeholder} /></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear"><Ionicons name="close-circle" size={20} color={c.placeholder} /></Pressable>
         ) : null}
       </View>
 

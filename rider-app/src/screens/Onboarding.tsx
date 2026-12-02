@@ -101,7 +101,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
         </View>
 
         <LightButton title={denied && !denied.canAskAgain ? 'Open settings' : 'Allow'} onPress={() => void allow()} loading={asking} />
-        <Pressable onPress={next} hitSlop={8} style={s.later} disabled={asking}>
+        <Pressable accessibilityRole="button" onPress={next} hitSlop={8} style={s.later} disabled={asking}>
           <Text style={s.laterText}>Not now</Text>
         </Pressable>
       </View>

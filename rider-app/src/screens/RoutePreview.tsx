@@ -155,7 +155,7 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
         renderItem={({ item, index }) => <PreviewRow delivery={item} index={index} mode={rowMode} onOpen={openStop} />}
         ListHeaderComponent={<>
         <View style={s.header}>
-          <Pressable onPress={goBack} hitSlop={12} accessibilityLabel="Back to Add stops">
+          <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Back to Add stops">
             <Ionicons name="arrow-back" size={26} color={c.text} />
           </Pressable>
           <View style={{ flex: 1, marginLeft: 18 }}>
@@ -171,7 +171,7 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
           <View style={s.toolbar}>
             {/* The order is worked out when the route is planned; there is no manual order yet. MISSING: see missing.md */}
             <Text style={s.hint}>Drag to reorder</Text>
-            <Pressable onPress={onOptimise} disabled={reordering} hitSlop={8} style={s.optimise} accessibilityLabel={`Optimise route: ${type.title}`}>
+            <Pressable accessibilityRole="button" onPress={onOptimise} disabled={reordering} hitSlop={8} style={s.optimise} accessibilityLabel={`Optimise route: ${type.title}`}>
               {reordering ? <ActivityIndicator size="small" color={c.link} /> : <Ionicons name="sparkles-outline" size={20} color={c.link} />}
               <Text style={s.link}>Optimise route</Text>
             </Pressable>
@@ -198,15 +198,15 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
 
       {/* Not in the design: the route type the old screen showed, now behind "Optimise route". */}
       <Modal visible={types} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setTypes(false)}>
-        <Pressable style={s.backdrop} onPress={() => setTypes(false)}>
-          <Pressable style={s.sheet} onPress={() => {}}>
+        <Pressable accessible={false} style={s.backdrop} onPress={() => setTypes(false)}>
+          <Pressable accessible={false} style={s.sheet} onPress={() => {}}>
             <View style={s.grabber} />
             <Text style={s.sheetTitle}>Optimise route</Text>
             <Text style={s.sheetSub}>{existing ? 'Choose how the stops are ordered. The route is planned again that way.' : 'Choose how the stops are ordered when the route is planned.'}</Text>
             {ROUTE_TYPES.map((t) => {
               const on = preference === t.key;
               return (
-                <Pressable key={t.key} onPress={() => pickType(t.key)} style={({ pressed }) => [s.type, on && s.typeOn, pressed && { opacity: 0.85 }]}>
+                <Pressable accessibilityRole="button" key={t.key} onPress={() => pickType(t.key)} style={({ pressed }) => [s.type, on && s.typeOn, pressed && { opacity: 0.85 }]}>
                   <MaterialCommunityIcons name={t.icon} size={22} color={on ? c.link : c.text} />
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: c.text, fontWeight: '600', fontSize: 16 }}>{t.title}</Text>
@@ -236,7 +236,7 @@ const PreviewRow = memo(function PreviewRow({ delivery: d, index: i, mode, onOpe
   const { title, address } = stopCardText(d);
   const tag = d.status === 'pending' ? locationTag(d) : statusTag(d);
   return (
-    <Pressable disabled={mode === 'draft'} onPress={() => onOpen(d)} style={({ pressed }) => [s.row, i > 0 && s.divider, pressed && { opacity: 0.7 }]}>
+    <Pressable accessibilityRole="button" disabled={mode === 'draft'} onPress={() => onOpen(d)} style={({ pressed }) => [s.row, i > 0 && s.divider, pressed && { opacity: 0.7 }]}>
       <View style={s.badge}><Text style={{ color: c.text, fontWeight: '600', fontSize: 16 }}>{i + 1}</Text></View>
       <View style={{ flex: 1, marginLeft: 14, marginRight: 8 }}>
         <Text style={s.code} numberOfLines={address ? 1 : 2}>{title}</Text>

@@ -64,11 +64,11 @@ function BarcodeBody({ onClose, onResult }: { onClose: () => void; onResult: (pa
       <View style={[s.top, { paddingTop: Platform.OS === 'ios' ? 54 : 18 }]}>
         <Text style={s.title}>Scan parcel ID</Text>
         {!denied ? (
-          <Pressable onPress={() => setTorch((t) => !t)} hitSlop={8} style={s.round} accessibilityLabel={torch ? 'Torch off' : 'Torch on'}>
+          <Pressable accessibilityRole="button" onPress={() => setTorch((t) => !t)} hitSlop={8} style={s.round} accessibilityLabel={torch ? 'Torch off' : 'Torch on'}>
             <Ionicons name={torch ? 'flash' : 'flash-outline'} size={18} color={torch ? '#FFE27A' : '#fff'} />
           </Pressable>
         ) : null}
-        <Pressable onPress={onClose} hitSlop={10} style={s.round} accessibilityLabel="Close"><Ionicons name="close" size={20} color="#fff" /></Pressable>
+        <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10} style={s.round} accessibilityLabel="Close"><Ionicons name="close" size={20} color="#fff" /></Pressable>
       </View>
     </View>
   );

@@ -46,7 +46,7 @@ export function PButton({ title, onPress, icon, variant = 'primary', loading, di
   const fg = variant === 'primary' ? DARK_ON_PRIMARY : variant === 'danger' ? '#fff' : c.text;
   const accent = variant === 'secondary' ? c.primary : fg;
   return (
-    <Pressable
+    <Pressable accessibilityRole="button"
       onPress={onPress}
       disabled={disabled || loading}
       style={({ pressed }) => [

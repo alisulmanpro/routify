@@ -401,7 +401,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
         {planned ? (
           // Add stops with this route's stops on the list: add or remove, then Review plans the route again with them.
           // A started route can't be planned again, so it has no Edit stops.
-          <Pressable onPress={() => navigate('AddStops', { name: route.name || 'Route', date: route.serviceDate, routeId: route.id })} hitSlop={8} style={s.edit}>
+          <Pressable accessibilityRole="button" onPress={() => navigate('AddStops', { name: route.name || 'Route', date: route.serviceDate, routeId: route.id })} hitSlop={8} style={s.edit}>
             <Text style={s.editText}>Edit stops</Text>
           </Pressable>
         ) : null}
@@ -422,7 +422,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
       </>}
       />
       {/* Fixed over the page, so it stays put while the sheet scrolls */}
-      <Pressable onPress={goBack} hitSlop={10} style={[s.back, { top: insets.top > 0 ? 12 : 16 }]} accessibilityLabel="Back">
+      <Pressable accessibilityRole="button" onPress={goBack} hitSlop={10} style={[s.back, { top: insets.top > 0 ? 12 : 16 }]} accessibilityLabel="Back">
         <Ionicons name="arrow-back" size={24} color={c.text} />
       </Pressable>
       </View>
@@ -505,7 +505,7 @@ function Step({ kind, title, subtitle, order, last, leg, warning, selected, done
             <MaterialCommunityIcons name="map-marker-question-outline" size={14} color={c.warning} />
             <Text style={{ color: c.warning, fontSize: 13, fontWeight: '500' }}>{warning}</Text>
             {onPin ? (
-              <Pressable onPress={onPin} hitSlop={8} style={({ pressed }) => [s.pinBtn, pressed && { opacity: 0.8 }]}>
+              <Pressable accessibilityRole="button" onPress={onPin} hitSlop={8} style={({ pressed }) => [s.pinBtn, pressed && { opacity: 0.8 }]}>
                 <MaterialCommunityIcons name="map-marker-plus-outline" size={14} color={c.link} />
                 <Text style={{ color: c.link, fontSize: 13, fontWeight: '600' }}>Set pin</Text>
               </Pressable>
@@ -515,13 +515,13 @@ function Step({ kind, title, subtitle, order, last, leg, warning, selected, done
         {selected && (onOpen || onNavigate) ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {onNavigate ? (
-              <Pressable onPress={onNavigate} style={({ pressed }) => [s.openBtn, s.navBtn, pressed && { opacity: 0.85 }]}>
+              <Pressable accessibilityRole="button" onPress={onNavigate} style={({ pressed }) => [s.openBtn, s.navBtn, pressed && { opacity: 0.85 }]}>
                 <Ionicons name="navigate" size={15} color={c.onInk} />
                 <Text style={{ color: c.onInk, fontWeight: '600', fontSize: 13 }}>Directions</Text>
               </Pressable>
             ) : null}
             {onOpen ? (
-              <Pressable onPress={onOpen} style={({ pressed }) => [s.openBtn, pressed && { opacity: 0.85 }]}>
+              <Pressable accessibilityRole="button" onPress={onOpen} style={({ pressed }) => [s.openBtn, pressed && { opacity: 0.85 }]}>
                 <Ionicons name="document-text-outline" size={16} color={c.text} />
                 <Text style={{ color: c.text, fontWeight: '600', fontSize: 13 }}>Open delivery</Text>
                 <Ionicons name="chevron-forward" size={14} color={c.textSecondary} />

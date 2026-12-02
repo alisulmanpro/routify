@@ -36,8 +36,8 @@ export default function SyncStatus() {
       </Pressable>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={s.backdrop} onPress={() => setOpen(false)}>
-          <Pressable style={s.card} onPress={() => {}}>
+        <Pressable accessible={false} style={s.backdrop} onPress={() => setOpen(false)}>
+          <Pressable accessible={false} style={s.card} onPress={() => {}}>
             <Text style={s.title}>Not synced yet</Text>
             <Text style={s.sub}>
               {online ? 'These changes are saved on this phone and are being sent.' : 'You are offline. These changes are saved on this phone and go out when you are back online.'}
@@ -80,8 +80,8 @@ function Row({ item }: { item: OutboxItem }) {
       </Text>
       {failed ? (
         <View style={{ flexDirection: 'row', gap: 16, marginTop: 8 }}>
-          <Pressable onPress={() => void retryItem(item, fix.patch)} hitSlop={8}><Text style={s.action}>{fix.title}</Text></Pressable>
-          <Pressable onPress={discard} hitSlop={8}><Text style={[s.action, { color: c.danger }]}>Discard</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => void retryItem(item, fix.patch)} hitSlop={8}><Text style={s.action}>{fix.title}</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={discard} hitSlop={8}><Text style={[s.action, { color: c.danger }]}>Discard</Text></Pressable>
         </View>
       ) : null}
     </View>

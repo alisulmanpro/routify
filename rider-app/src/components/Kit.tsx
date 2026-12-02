@@ -25,7 +25,7 @@ export function Button({ title, onPress, variant = 'primary', disabled, loading 
   const animateScale = (toValue: number) => Animated.spring(scale, { toValue, useNativeDriver: true, speed: 38, bounciness: 3 }).start();
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
-      <Pressable onPress={onPress} onPressIn={() => !disabled && !loading && animateScale(0.98)} onPressOut={() => animateScale(1)} disabled={disabled || loading} style={({ pressed }) => [s.btn, s[`btn_${variant}`], (disabled || loading) && s.btnDisabled, pressed && !disabled && { opacity: 0.9 }]}>
+      <Pressable accessibilityRole="button" onPress={onPress} onPressIn={() => !disabled && !loading && animateScale(0.98)} onPressOut={() => animateScale(1)} disabled={disabled || loading} style={({ pressed }) => [s.btn, s[`btn_${variant}`], (disabled || loading) && s.btnDisabled, pressed && !disabled && { opacity: 0.9 }]}>
         {loading ? <ActivityIndicator color={variant === 'secondary' || variant === 'ghost' ? colors.primary : '#fff'} /> : <Text style={[s.btnText, s[`btnText_${variant}`]]}>{title}</Text>}
       </Pressable>
     </Animated.View>
@@ -37,7 +37,7 @@ export function Field({ label, error, ...props }: { label: string; error?: strin
   return (
     <View style={{ marginBottom: spacing(4) }}>
       <Text style={s.label}>{label}</Text>
-      <TextInput style={[s.input, error && s.inputError]} placeholderTextColor={colors.faint} {...iosNoAutofill(props.secureTextEntry)} {...props} onFocus={(e) => { reveal(); props.onFocus?.(e); }} />
+      <TextInput accessibilityLabel={label} style={[s.input, error && s.inputError]} placeholderTextColor={colors.faint} {...iosNoAutofill(props.secureTextEntry)} {...props} onFocus={(e) => { reveal(); props.onFocus?.(e); }} />
       {error ? <Text style={s.errorText}>{error}</Text> : null}
     </View>
   );

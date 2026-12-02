@@ -319,7 +319,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
         renderItem={({ item, index }) => <AddedStopRow stop={item} index={index} highlighted={highlight === item.id} onRemove={remove} />}
         ListHeaderComponent={<>
         <View style={s.header}>
-          <Pressable onPress={goBack} hitSlop={12} accessibilityLabel="Back">
+          <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Back">
             <Ionicons name="arrow-back" size={26} color={c.text} />
           </Pressable>
           <View style={{ flex: 1, marginLeft: 18 }}>
@@ -337,15 +337,15 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
             style={s.input} autoFocus multiline blurOnSubmit returnKeyType="done" onSubmitEditing={() => void add()}
           />
           {searching && wantSuggestions ? <ActivityIndicator size="small" color={c.textSecondary} /> : address ? (
-            <Pressable onPress={() => typeAddress('')} hitSlop={8} accessibilityLabel="Clear"><Ionicons name="close-circle" size={20} color={c.placeholder} /></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => typeAddress('')} hitSlop={8} accessibilityLabel="Clear"><Ionicons name="close-circle" size={20} color={c.placeholder} /></Pressable>
           ) : null}
-          <Pressable onPress={() => openScanner('field')} hitSlop={8} accessibilityLabel="Scan the Eircode into this field"><MaterialCommunityIcons name="line-scan" size={24} color={c.link} /></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => openScanner('field')} hitSlop={8} accessibilityLabel="Scan the Eircode into this field"><MaterialCommunityIcons name="line-scan" size={24} color={c.link} /></Pressable>
         </View>
 
         {shownSuggestions.length ? (
           <View style={s.suggestions}>
             {shownSuggestions.map(({ item: sug, issues }, i) => (
-              <Pressable key={sug.placeId ?? `${sug.latitude},${sug.longitude}`} onPress={() => void choose(sug)} style={({ pressed }) => [s.suggestion, i > 0 && s.divider, pressed && { backgroundColor: c.soft }]}>
+              <Pressable accessibilityRole="button" key={sug.placeId ?? `${sug.latitude},${sug.longitude}`} onPress={() => void choose(sug)} style={({ pressed }) => [s.suggestion, i > 0 && s.divider, pressed && { backgroundColor: c.soft }]}>
                 <MaterialCommunityIcons name={issues.length || sug.approximate ? 'map-marker-question-outline' : 'map-marker-check-outline'} size={20} color={issues.length || sug.approximate ? c.warning : c.success} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: issues.length ? c.textSecondary : c.text, fontSize: 15 }} numberOfLines={2}>{sug.label}</Text>
@@ -378,7 +378,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
               <MaterialCommunityIcons name="barcode" size={20} color={c.textSecondary} />
               <RevealingTextInput value={parcel} onChangeText={setParcel} placeholder="Parcel ID (optional)" placeholderTextColor={c.placeholder}
                 style={s.input} autoCapitalize="characters" autoCorrect={false} maxLength={80} returnKeyType="done" onSubmitEditing={() => void add()} />
-              <Pressable onPress={() => setSheet('barcode')} hitSlop={8} accessibilityLabel="Scan the parcel barcode"><MaterialCommunityIcons name="barcode-scan" size={22} color={c.link} /></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => setSheet('barcode')} hitSlop={8} accessibilityLabel="Scan the parcel barcode"><MaterialCommunityIcons name="barcode-scan" size={22} color={c.link} /></Pressable>
             </View>
             <LightButton title="Add stop" icon={<Ionicons name="add" size={22} color={c.onInk} />} onPress={() => void add()} loading={adding} disabled={address.trim().length < 5} style={{ marginTop: 12 }} />
           </>
@@ -458,7 +458,7 @@ function Mode({ icon, label, active, onPress }: { icon: McName; label: string; a
 
 function SmallButton({ icon, label, onPress }: { icon: McName; label: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.small, pressed && { opacity: 0.85 }]}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.small, pressed && { opacity: 0.85 }]}>
       <MaterialCommunityIcons name={icon} size={16} color={c.text} />
       <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>{label}</Text>
     </Pressable>
@@ -475,7 +475,7 @@ const AddedStopRow = memo(function AddedStopRow({ stop, index, highlighted, onRe
       <View style={{ flex: 1, marginLeft: 14, marginRight: 8 }}>
         <StopLines stop={stop} light />
       </View>
-      <Pressable onPress={() => onRemove(stop)} hitSlop={10} accessibilityLabel="Remove stop"><Ionicons name="trash-outline" size={22} color={c.textSecondary} /></Pressable>
+      <Pressable accessibilityRole="button" onPress={() => onRemove(stop)} hitSlop={10} accessibilityLabel="Remove stop"><Ionicons name="trash-outline" size={22} color={c.textSecondary} /></Pressable>
     </View>
   );
 });

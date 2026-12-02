@@ -54,7 +54,7 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
           {/* MISSING: see missing.md — there is no Google sign-in in the app or API yet. */}
           <GoogleButton />
 
-          <Pressable onPress={onGoLogin} style={{ alignItems: 'center', marginTop: 'auto', paddingTop: 40, paddingBottom: 8 }}>
+          <Pressable accessibilityRole="button" onPress={onGoLogin} style={{ alignItems: 'center', marginTop: 'auto', paddingTop: 40, paddingBottom: 8 }}>
             <Text style={{ color: c.textSecondary, fontSize: 15 }}>Already have an account?  <Text style={{ color: c.link, fontWeight: '600' }}>Sign in</Text></Text>
           </Pressable>
         </KeyboardAwareScrollView>

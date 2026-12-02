@@ -70,7 +70,7 @@ function PinBody({ position, center, onClose, onPick }: Omit<Props, 'visible'>) 
         </View>
       )}
       <View style={[s.top, { top: Platform.OS === 'ios' ? 50 : 16 }]}>
-        <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Back" style={({ pressed }) => [s.back, pressed && { opacity: 0.8 }]}>
+        <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10} accessibilityLabel="Back" style={({ pressed }) => [s.back, pressed && { opacity: 0.8 }]}>
           <Ionicons name="chevron-back" size={16} color="#CFC5FF" />
           <Text style={{ color: '#CFC5FF', fontWeight: '800', fontSize: 13 }}>Back</Text>
         </Pressable>

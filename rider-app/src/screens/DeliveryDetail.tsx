@@ -183,7 +183,7 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
         <StatusBar style="dark" />
         <KeyboardAwareScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
           <View style={[s.header, { alignItems: 'flex-start' }]}>
-            <Pressable onPress={() => closeStep(() => setShowProof(false))} hitSlop={12} accessibilityLabel="Back" style={{ marginTop: 2 }}>
+            <Pressable accessibilityRole="button" onPress={() => closeStep(() => setShowProof(false))} hitSlop={12} accessibilityLabel="Back" style={{ marginTop: 2 }}>
               <Ionicons name="arrow-back" size={26} color={c.text} />
             </Pressable>
             <View style={{ marginLeft: 18, flex: 1 }}>
@@ -195,25 +195,25 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
           <Text style={s.label}>Photo</Text>
           {proof ? (
             <View style={s.proofPhoto}>
-              <Image source={{ uri: proof }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+              <Image source={{ uri: proof }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Proof of delivery photo" />
               <View style={s.photoChip}>
                 <Ionicons name="checkmark" size={16} color={c.success} />
                 <Text style={{ color: c.success, fontSize: 14, fontWeight: '600' }}>Photo added{delivery.proof?.capturedAt ? ` · ${timeOnly(delivery.proof.capturedAt)}` : ''}</Text>
               </View>
-              <Pressable onPress={() => void capturePhoto(true)} disabled={!!busy} style={({ pressed }) => [s.retake, pressed && { opacity: 0.85 }]}>
+              <Pressable accessibilityRole="button" onPress={() => void capturePhoto(true)} disabled={!!busy} style={({ pressed }) => [s.retake, pressed && { opacity: 0.85 }]}>
                 {busy === 'photo' ? <ActivityIndicator color="#fff" /> : <Ionicons name="refresh" size={18} color="#fff" />}
                 <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>Retake</Text>
               </Pressable>
             </View>
           ) : (
-            <Pressable onPress={() => void capturePhoto(true)} disabled={!!busy} style={({ pressed }) => [s.takePhoto, pressed && { opacity: 0.85 }]}>
+            <Pressable accessibilityRole="button" onPress={() => void capturePhoto(true)} disabled={!!busy} style={({ pressed }) => [s.takePhoto, pressed && { opacity: 0.85 }]}>
               <View style={s.takeIcon}>{busy === 'photo' ? <ActivityIndicator color={c.text} /> : <Ionicons name="camera-outline" size={28} color={c.text} />}</View>
               <Text style={{ color: c.text, fontSize: 17, fontWeight: '600', marginTop: 14 }}>Take photo</Text>
               <Text style={{ color: c.textSecondary, fontSize: 15, marginTop: 6 }}>Show the parcel at the door</Text>
             </Pressable>
           )}
           {/* Not in the design: picking a photo already taken, as the old screen allowed. */}
-          <Pressable onPress={() => void capturePhoto(false)} disabled={!!busy} hitSlop={8} style={{ alignSelf: 'flex-start', marginTop: 10 }}>
+          <Pressable accessibilityRole="button" onPress={() => void capturePhoto(false)} disabled={!!busy} hitSlop={8} style={{ alignSelf: 'flex-start', marginTop: 10 }}>
             <Text style={{ color: c.link, fontSize: 15, fontWeight: '500' }}>Choose from gallery</Text>
           </Pressable>
 
@@ -233,7 +233,7 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
         </KeyboardAwareScrollView>
 
         <View style={s.footer}>
-          <Pressable onPress={() => void deliver()} disabled={!!busy} style={({ pressed }) => [s.resultBtn, s.delivered, (pressed || !!busy) && { opacity: 0.85 }]}>
+          <Pressable accessibilityRole="button" onPress={() => void deliver()} disabled={!!busy} style={({ pressed }) => [s.resultBtn, s.delivered, (pressed || !!busy) && { opacity: 0.85 }]}>
             {busy === 'deliver' ? <ActivityIndicator color="#fff" /> : <Ionicons name="checkmark" size={24} color="#fff" />}
             <Text style={[s.resultBtnText, { color: '#fff' }]}>Complete delivery</Text>
           </Pressable>
@@ -250,7 +250,7 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
         <StatusBar style="dark" />
         <KeyboardAwareScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
           <View style={s.header}>
-            <Pressable onPress={() => closeStep(() => setShowFail(false))} hitSlop={12} accessibilityLabel="Close">
+            <Pressable accessibilityRole="button" onPress={() => closeStep(() => setShowFail(false))} hitSlop={12} accessibilityLabel="Close">
               <Ionicons name="close" size={28} color={c.text} />
             </Pressable>
             <Text style={[s.title, { marginLeft: 18, flex: 1 }]}>Why couldn&apos;t you deliver?</Text>
@@ -271,8 +271,8 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
           <Text style={s.label}>{reason === 'other' ? 'Describe what happened' : 'Add a note'} {reason === 'other' ? null : <Text style={{ color: c.placeholder, fontWeight: '400' }}>(optional)</Text>}</Text>
           <NoteField value={failNote} onChangeText={setFailNote} placeholder="e.g. Left a card through the letterbox" />
 
-          <Pressable onPress={addPhoto} disabled={!!busy} style={({ pressed }) => [s.photoRow, pressed && { opacity: 0.85 }]}>
-            {proof ? <Image source={{ uri: proof }} style={s.photoThumb} /> : (
+          <Pressable accessibilityRole="button" onPress={addPhoto} disabled={!!busy} style={({ pressed }) => [s.photoRow, pressed && { opacity: 0.85 }]}>
+            {proof ? <Image source={{ uri: proof }} style={s.photoThumb} accessibilityLabel="Proof of delivery photo" /> : (
               <View style={s.photoIcon}>{busy === 'photo' ? <ActivityIndicator color={c.text} /> : <Ionicons name="camera-outline" size={24} color={c.text} />}</View>
             )}
             <Text style={s.photoText}>{proof ? 'Photo added' : 'Add photo'}</Text>
@@ -297,7 +297,7 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
       <StatusBar style="dark" />
       <KeyboardAwareScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: open ? 120 : 32 }}>
         <View style={s.header}>
-          <Pressable onPress={goBack} hitSlop={12} accessibilityLabel="Back">
+          <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Back">
             <Ionicons name="arrow-back" size={26} color={c.text} />
           </Pressable>
           <Text style={[s.title, { marginLeft: 18 }]}>{delivery.stopOrder ? `Stop ${delivery.stopOrder}` : 'Stop'}</Text>
@@ -315,7 +315,7 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
         <Text style={s.eircode} selectable>{title}</Text>
         {address ? <Text style={s.address} selectable>{address}</Text> : null}
         {/* Not in the design: opening the address in Google Maps, as the old screen did. */}
-        <Pressable onPress={() => Linking.openURL(`https://maps.google.com/?q=${encodeURIComponent(delivery.address.raw)}`)} hitSlop={6} style={s.mapsLink}>
+        <Pressable accessibilityRole="button" onPress={() => Linking.openURL(`https://maps.google.com/?q=${encodeURIComponent(delivery.address.raw)}`)} hitSlop={6} style={s.mapsLink}>
           <Ionicons name="open-outline" size={16} color={c.link} />
           <Text style={{ color: c.link, fontSize: 15, fontWeight: '500' }}>Open in Google Maps</Text>
         </Pressable>
@@ -330,7 +330,7 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
             <Text style={s.parcelLabel}>Parcel ID</Text>
             {/* Long-press to copy. MISSING: see missing.md — no clipboard library for the copy button. */}
             <Text style={s.parcelId} selectable>{delivery.trackingId}</Text>
-            <Pressable disabled accessibilityState={{ disabled: true }} hitSlop={8} style={{ opacity: 0.35 }}>
+            <Pressable disabled accessibilityElementsHidden importantForAccessibility="no-hide-descendants" hitSlop={8} style={{ opacity: 0.35 }}>
               <Ionicons name="copy-outline" size={22} color={c.link} />
             </Pressable>
           </View>
@@ -344,7 +344,7 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
               <Text style={s.body}>{name || 'No name'}{phone ? ` · ${phone}` : ''}</Text>
             </View>
             {phone ? (
-              <Pressable onPress={() => Linking.openURL(`tel:${phone}`)} hitSlop={6} style={s.callBtn} accessibilityLabel="Call customer">
+              <Pressable accessibilityRole="button" onPress={() => Linking.openURL(`tel:${phone}`)} hitSlop={6} style={s.callBtn} accessibilityLabel="Call customer">
                 <Ionicons name="call" size={18} color={c.success} />
               </Pressable>
             ) : null}
@@ -374,12 +374,12 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
         ) : null}
 
         {/* Not in the design: the proof photo, once the stop is done. */}
-        {!open && proof ? <Image source={{ uri: proof }} style={s.photo} resizeMode="cover" /> : null}
+        {!open && proof ? <Image source={{ uri: proof }} style={s.photo} resizeMode="cover" accessibilityLabel="Proof of delivery photo" /> : null}
 
         <LightError text={error} />
 
         {delivery.status === 'pending' ? (
-          <Pressable onPress={removeDelivery} disabled={!!busy} style={{ alignItems: 'center', paddingVertical: 16 }}>
+          <Pressable accessibilityRole="button" onPress={removeDelivery} disabled={!!busy} style={{ alignItems: 'center', paddingVertical: 16 }}>
             <Text style={{ color: c.danger, fontWeight: '600', fontSize: 15 }}>Delete delivery</Text>
           </Pressable>
         ) : null}
@@ -387,11 +387,11 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
 
       {open ? (
         <View style={[s.footer, { flexDirection: 'row', gap: 12 }]}>
-          <Pressable onPress={() => { setError(''); setShowProof(true); }} disabled={!!busy} style={({ pressed }) => [s.resultBtn, s.delivered, (pressed || !!busy) && { opacity: 0.85 }]}>
+          <Pressable accessibilityRole="button" onPress={() => { setError(''); setShowProof(true); }} disabled={!!busy} style={({ pressed }) => [s.resultBtn, s.delivered, (pressed || !!busy) && { opacity: 0.85 }]}>
             <Ionicons name="checkmark" size={24} color="#fff" />
             <Text style={[s.resultBtnText, { color: '#fff' }]}>Delivered</Text>
           </Pressable>
-          <Pressable onPress={() => { setError(''); setShowFail(true); }} disabled={!!busy} style={({ pressed }) => [s.resultBtn, s.failed, (pressed || !!busy) && { opacity: 0.85 }]}>
+          <Pressable accessibilityRole="button" onPress={() => { setError(''); setShowFail(true); }} disabled={!!busy} style={({ pressed }) => [s.resultBtn, s.failed, (pressed || !!busy) && { opacity: 0.85 }]}>
             <Ionicons name="close" size={24} color={c.danger} />
             <Text style={[s.resultBtnText, { color: c.danger }]}>Failed</Text>
           </Pressable>

@@ -129,7 +129,7 @@ export default function Account() {
         <Row icon="information-circle-outline" label="Version" value={version || '—'} first />
         <Row icon="shield-outline" label="Privacy" onPress={() => { if (config?.privacyUrl) void Linking.openURL(config.privacyUrl); }} disabled={!config?.privacyUrl} />
 
-        <Pressable onPress={logout} style={({ pressed }) => [s.signOut, pressed && { opacity: 0.7 }]}>
+        <Pressable accessibilityRole="button" onPress={logout} style={({ pressed }) => [s.signOut, pressed && { opacity: 0.7 }]}>
           <Ionicons name="log-out-outline" size={22} color={c.danger} />
           <Text style={{ color: c.danger, fontSize: 17, fontWeight: '600' }}>Sign out</Text>
         </Pressable>
@@ -143,7 +143,7 @@ function Row({ icon, label, value, right, onPress, disabled, first, expanded }: 
 }) {
   const tappable = !!onPress && !disabled;
   return (
-    <Pressable onPress={onPress} disabled={!tappable} style={({ pressed }) => [s.row, !first && s.divider, pressed && { opacity: 0.7 }]} accessibilityState={{ disabled: !!disabled, expanded }}>
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={!tappable} style={({ pressed }) => [s.row, !first && s.divider, pressed && { opacity: 0.7 }]} accessibilityState={{ disabled: !!disabled, expanded }}>
       <Ionicons name={icon} size={24} color={disabled ? c.placeholder : c.text} />
       <Text style={[s.rowLabel, disabled && { color: c.placeholder }]} numberOfLines={1}>{label}</Text>
       {value ? <Text style={[s.rowValue, disabled && { color: c.placeholder }]} numberOfLines={1}>{value}</Text> : null}

@@ -21,7 +21,7 @@ export function DuplicateSheet({ duplicate, onView, onOk, onAddAnyway }: Duplica
     : `${duplicate.eircode || text.title} is stop #${n} on this route`;
   return (
     <View style={s.backdrop}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={onOk} accessibilityLabel="Close" />
+      <Pressable accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={onOk} accessibilityLabel="Close" />
       <View style={s.sheet} accessibilityRole="alert">
         <View style={s.grabber} />
         <View style={[s.icon, { backgroundColor: c.warningBg }]}><Ionicons name="warning-outline" size={30} color={c.warning} /></View>
@@ -31,7 +31,7 @@ export function DuplicateSheet({ duplicate, onView, onOk, onAddAnyway }: Duplica
           <LightButton title="View stop" variant="outline" onPress={onView} style={{ flex: 1 }} />
           <LightButton title="OK" onPress={onOk} style={{ flex: 1 }} />
         </View>
-        <Pressable onPress={onAddAnyway} hitSlop={8} style={{ marginTop: 18 }} accessibilityHint="Adds it again, for a second parcel to the same door">
+        <Pressable accessibilityRole="button" onPress={onAddAnyway} hitSlop={8} style={{ marginTop: 18 }} accessibilityHint="Adds it again, for a second parcel to the same door">
           <Text style={s.link}>Add anyway</Text>
         </Pressable>
       </View>
