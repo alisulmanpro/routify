@@ -1,4 +1,3 @@
-import { PermissionsAndroid, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { Camera } from 'expo-camera';
@@ -6,25 +5,16 @@ import { Camera } from 'expo-camera';
 // The permissions asked for on onboarding, one screen each. Every feature still asks again itself when it needs one
 // (scanning, the route map, navigation), so "Not now" here never blocks anything.
 
-export type PermissionStep = 'location' | 'camera' | 'notifications';
+export type PermissionStep = 'location' | 'camera';
 export type PermissionState = { granted: boolean; canAskAgain: boolean };
 
-export const PERMISSION_STEPS: PermissionStep[] = ['location', 'camera', 'notifications'];
-
-const GRANTED: PermissionState = { granted: true, canAskAgain: true };
-
-/**
- * Notifications are asked with React Native's own Android API (no notifications library is installed). Android 12
- * and older grant them at install. iOS needs expo-notifications, so the step is skipped there for now.
- */
-export const notificationsSupported = Platform.OS === 'android';
+// Notifications are not asked for: the app sends no notifications yet. When push is built, add the step back together with
+// expo-notifications and the POST_NOTIFICATIONS permission in app.json.
+export const PERMISSION_STEPS: PermissionStep[] = ['location', 'camera'];
 
 export async function checkPermission(step: PermissionStep): Promise<PermissionState> {
   try {
-    if (step === 'location') return pick(await Location.getForegroundPermissionsAsync());
-    if (step === 'camera') return pick(await Camera.getCameraPermissionsAsync());
-    if (Platform.OS !== 'android' || Platform.Version < 33) return GRANTED;
-    return { granted: await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS), canAskAgain: true };
+    return pick(step === 'location' ? await Location.getForegroundPermissionsAsync() : await Camera.getCameraPermissionsAsync());
   } catch (err) {
     console.warn(`[permissions] check ${step} failed`, err);
     return { granted: false, canAskAgain: true };
@@ -33,11 +23,7 @@ export async function checkPermission(step: PermissionStep): Promise<PermissionS
 
 export async function requestPermission(step: PermissionStep): Promise<PermissionState> {
   try {
-    if (step === 'location') return pick(await Location.requestForegroundPermissionsAsync());
-    if (step === 'camera') return pick(await Camera.requestCameraPermissionsAsync());
-    if (Platform.OS !== 'android' || Platform.Version < 33) return GRANTED;
-    const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-    return { granted: result === PermissionsAndroid.RESULTS.GRANTED, canAskAgain: result !== PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN };
+    return pick(step === 'location' ? await Location.requestForegroundPermissionsAsync() : await Camera.requestCameraPermissionsAsync());
   } catch (err) {
     console.warn(`[permissions] request ${step} failed`, err);
     return { granted: false, canAskAgain: true };

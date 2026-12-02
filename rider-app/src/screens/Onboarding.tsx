@@ -4,13 +4,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { Screen } from '../components/Kit';
 import { LightButton } from '../components/LightKit';
-import { PERMISSION_STEPS, checkPermission, finishOnboarding, notificationsSupported, requestPermission, type PermissionState, type PermissionStep } from '../lib/permissions';
+import { PERMISSION_STEPS, checkPermission, finishOnboarding, requestPermission, type PermissionState, type PermissionStep } from '../lib/permissions';
 import { light as c } from '../lib/theme';
 
 const PAGES: Record<PermissionStep, { title: string; text: string; name: string; art: ReactNode }> = {
   location: { title: 'Allow location access', text: 'We use your location to plan routes and guide you to each stop', name: 'Location', art: <LocationArt /> },
   camera: { title: 'Allow camera access', text: 'Scan Eircodes from parcel labels', name: 'Camera', art: <CameraArt /> },
-  notifications: { title: 'Turn on notifications', text: 'Get alerts about your routes', name: 'Notifications', art: <BellArt /> },
 };
 
 /**
@@ -28,7 +27,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   const inSettings = useRef(false);
 
   useEffect(() => {
-    const wanted = PERMISSION_STEPS.filter((step) => step !== 'notifications' || notificationsSupported);
+    const wanted = PERMISSION_STEPS;
     void Promise.all(wanted.map(checkPermission)).then((states) => {
       const open = wanted.filter((_, i) => !states[i].granted);
       if (open.length) setSteps(open);
@@ -128,15 +127,6 @@ function CameraArt() {
   );
 }
 
-function BellArt() {
-  return (
-    <View>
-      <Ionicons name="notifications-outline" size={96} color={c.ink} />
-      <View style={s.bellDot} />
-    </View>
-  );
-}
-
 const CORNER = 24;
 const CORNERS = {
   tl: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 8 },
@@ -162,5 +152,4 @@ const s = StyleSheet.create({
   groundInner: { width: 32, height: 6, borderRadius: 16, borderWidth: 2, borderColor: c.link },
   frame: { width: 108, height: 108, alignItems: 'center', justifyContent: 'center' },
   corner: { position: 'absolute', width: CORNER, height: CORNER, borderColor: c.link },
-  bellDot: { position: 'absolute', top: 8, right: 10, width: 22, height: 22, borderRadius: 11, borderWidth: 3, borderColor: c.link, backgroundColor: c.linkBg },
 });
