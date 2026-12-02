@@ -121,6 +121,7 @@ class Settings:
     GRACEFUL_SHUTDOWN_SECONDS: int
     WORKER_CONCURRENCY: int
     ON_VERCEL: bool
+    ENABLE_DOCS: bool
     JOBS_INLINE: bool
     JOB_DRAIN_SECONDS: int
     CRON_SECRET: str
@@ -252,6 +253,8 @@ def load_settings() -> Settings:
         # (and keeps the invocation alive for up to JOB_DRAIN_SECONDS until it is done); GET /internal/cron (CRON_SECRET) retries
         # stuck jobs and queues the scheduled ones. Default: on when running on Vercel, off everywhere else.
         ON_VERCEL=on_vercel,
+        # /docs and /openapi.json are off in production; ENABLE_DOCS=true turns them on there (they list every route: switch off again after use).
+        ENABLE_DOCS=_bool("ENABLE_DOCS") or False,
         JOBS_INLINE=on_vercel if jobs_inline is None else jobs_inline,
         JOB_DRAIN_SECONDS=_int("JOB_DRAIN_SECONDS", 240, lo=5, hi=800),
         CRON_SECRET=_str("CRON_SECRET", min_len=16) or "",
