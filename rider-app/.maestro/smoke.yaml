@@ -1,0 +1,37 @@
+# Smoke test: sign in, look at every tab, sign out. Run it before each TestFlight / Play build.
+# DRAFT: written from the screen texts in the code, NOT yet run on a device. Run it once and fix any text that differs.
+#
+#   maestro test -e MAESTRO_EMAIL=demo@example.com -e MAESTRO_PASSWORD='the-demo-password' rider-app/.maestro/smoke.yaml
+#
+# Needs: Maestro CLI (https://maestro.mobile.dev), a phone/emulator with the app installed (development or preview build),
+# and a demo rider account with an active plan on the API the build points to.
+appId: com.azaan890.routify
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Sign in"
+- tapOn: "Email"
+- inputText: ${MAESTRO_EMAIL}
+- tapOn: "Password"
+- inputText: ${MAESTRO_PASSWORD}
+- tapOn: "Sign in"
+
+# First sign-in shows one permission page per permission: skip them (system dialogs are never opened).
+- repeat:
+    times: 3
+    commands:
+      - runFlow:
+          when:
+            visible: "Not now"
+          commands:
+            - tapOn: "Not now"
+
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 20000
+- tapOn: "History"
+- tapOn: "Reports"
+- tapOn: "Account"
+- assertVisible: "Sign out"
+- tapOn: "Sign out"
+- assertVisible: "Sign in"

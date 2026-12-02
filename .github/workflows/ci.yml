@@ -57,6 +57,10 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx expo lint
       - run: npm test
+      # Production dependencies only. Warns for now (shows an annotation, does not fail the build): once it stays clean,
+      # remove the `||` part to make it block. Never fix findings with `npm audit fix --force` (it downgrades Expo).
+      - name: npm audit (high and critical)
+        run: npm audit --omit=dev --audit-level=high || echo "::warning title=npm audit::high or critical vulnerabilities in rider-app production dependencies (run npm audit --omit=dev)"
 
   admin-web:
     runs-on: ubuntu-latest
