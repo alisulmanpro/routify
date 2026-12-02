@@ -38,6 +38,8 @@ export interface OutboxStore {
   all(): Promise<OutboxItem[]>;
   put(item: OutboxItem): Promise<void>;
   remove(id: string): Promise<void>;
+  /** True when the store keeps items only in memory (the phone's storage failed): they are lost if the app closes. */
+  readonly volatile?: boolean;
 }
 
 /** What happened to one item: sent (with the server's answer), try again later, or rejected. */
@@ -54,7 +56,8 @@ const MAX_BACKOFF_MS = 5 * 60_000;
 /** 2 s, 4 s, 8 s … up to 5 min between tries while the network is down. */
 export const backoffMs = (attempts: number) => Math.min(MAX_BACKOFF_MS, 2_000 * 2 ** Math.max(0, attempts - 1));
 
-export type OutboxSummary = { waiting: number; needsAttention: number; sending: boolean; lastError: string | null };
+/** `storageProblem`: the phone's storage failed, so waiting items are kept in memory only (the rider is told). */
+export type OutboxSummary = { waiting: number; needsAttention: number; sending: boolean; lastError: string | null; storageProblem: boolean };
 
 export class Outbox {
   private items: OutboxItem[] | null = null;
@@ -81,7 +84,7 @@ export class Outbox {
     const waiting = items.filter((i) => i.state === 'pending');
     return {
       waiting: waiting.length, needsAttention: items.length - waiting.length, sending: this.sending,
-      lastError: waiting.find((i) => i.error)?.error ?? null,
+      lastError: waiting.find((i) => i.error)?.error ?? null, storageProblem: !!this.store.volatile,
     };
   }
 
@@ -220,7 +223,30 @@ export class Outbox {
   }
 }
 
-/** An in-memory store (tests; and a fallback where SQLite is unavailable). */
+/**
+ * Uses the phone's storage; if it fails, carries on in memory instead of blocking the rider, and says so (`volatile`).
+ * `onFallback` is called once with the first error (the app reports it to Sentry). Items that were only in the failed
+ * storage are not lost: they are still on disk and go out on the next start, and the idempotency keys make a
+ * repeat harmless.
+ */
+export class FallbackStore implements OutboxStore {
+  volatile = false;
+  private memory = new MemoryStore();
+  constructor(private primary: OutboxStore, private onFallback: (err: unknown) => void) {}
+
+  private async run<T>(op: (store: OutboxStore) => Promise<T>): Promise<T> {
+    if (!this.volatile) {
+      try { return await op(this.primary); } catch (err) { this.volatile = true; this.onFallback(err); }
+    }
+    return op(this.memory);
+  }
+
+  all() { return this.run((s) => s.all()); }
+  put(item: OutboxItem) { return this.run((s) => s.put(item)); }
+  remove(id: string) { return this.run((s) => s.remove(id)); }
+}
+
+/** An in-memory store (tests; and what FallbackStore uses where the phone's storage fails). */
 export class MemoryStore implements OutboxStore {
   rows = new Map<string, OutboxItem>();
   async all() { return [...this.rows.values()].map((r) => ({ ...r, payload: { ...r.payload } })); }
