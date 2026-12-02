@@ -1,9 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
+import { resolveApiUrl } from './config';
 import { secureDelete, secureGet, secureSet } from './secureStorage';
 import { cacheDirectory, copyAsync, deleteAsync, FileSystemUploadType, uploadAsync } from 'expo-file-system/legacy';
 
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000').replace(/\/$/, '');
+// Release builds need an https address (lib/config.ts); ConfigGate shows a message when it is missing or wrong.
+const resolvedApiUrl = resolveApiUrl(process.env.EXPO_PUBLIC_API_URL, __DEV__);
+export const API_URL = resolvedApiUrl.url;
+export const API_URL_PROBLEM = resolvedApiUrl.problem;
 
 export type ApiErrorShape = { code: string; message: string; details?: unknown[] };
 export class ApiRequestError extends Error {
