@@ -109,7 +109,7 @@ export default function AddressScan(props: Props) {
       ) : photo ? (
         // The photo with a box on every line. Tapping a box adds that line to the address (tap again to remove it).
         <View style={StyleSheet.absoluteFill} onLayout={onLayout}>
-          <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+          <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} resizeMode="contain" accessibilityLabel="Photo of the address label" />
           {fit ? photo.items.map((line) => {
             const on = chosen.has(line.id);
             return (
@@ -129,11 +129,11 @@ export default function AddressScan(props: Props) {
       <View style={[s.top, { paddingTop: Platform.OS === 'ios' ? 54 : 18 }]}>
         <Text style={s.title}>{kind === 'address' ? 'Scan address' : 'Scan Eircode sheet'}</Text>
         {hasPermission && device?.hasTorch && !photo ? (
-          <Pressable onPress={() => setTorch((t) => !t)} disabled={!started} hitSlop={8} style={[s.round, !started && { opacity: 0.5 }]} accessibilityLabel={torch ? 'Torch off' : 'Torch on'}>
+          <Pressable accessibilityRole="button" onPress={() => setTorch((t) => !t)} disabled={!started} hitSlop={8} style={[s.round, !started && { opacity: 0.5 }]} accessibilityLabel={torch ? 'Torch off' : 'Torch on'}>
             <Ionicons name={torch ? 'flash' : 'flash-outline'} size={18} color={torch ? '#FFE27A' : '#fff'} />
           </Pressable>
         ) : null}
-        <Pressable onPress={onClose} hitSlop={10} style={s.round} accessibilityLabel="Close"><Ionicons name="close" size={20} color="#fff" /></Pressable>
+        <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10} style={s.round} accessibilityLabel="Close"><Ionicons name="close" size={20} color="#fff" /></Pressable>
       </View>
       {modeSwitch}
 
@@ -159,7 +159,7 @@ export default function AddressScan(props: Props) {
                 <Text style={s.noteText} numberOfLines={3}>
                   {codes.length ? `${codes.length} of ${photo.items.length} picked: ${codes.join(', ')}` : `${photo.items.length} Eircodes found. Tap the ones to add.`}
                 </Text>
-                <Pressable onPress={() => setChosen(allChosen ? new Set() : new Set(photo.items.map((item) => item.id)))} hitSlop={8}>
+                <Pressable accessibilityRole="button" onPress={() => setChosen(allChosen ? new Set() : new Set(photo.items.map((item) => item.id)))} hitSlop={8}>
                   <Text style={s.link}>{allChosen ? 'Clear' : 'Select all'}</Text>
                 </Pressable>
               </View>
@@ -178,7 +178,7 @@ export default function AddressScan(props: Props) {
               accessibilityRole="button" accessibilityLabel="Take photo">
               {reading ? <ActivityIndicator color="#000" /> : <View style={s.shutterInner} />}
             </Pressable>
-            <Pressable onPress={onTypeInstead} hitSlop={6}><Text style={s.link}>Type it instead</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={onTypeInstead} hitSlop={6}><Text style={s.link}>Type it instead</Text></Pressable>
           </>
         ) : null}
       </View>

@@ -141,7 +141,7 @@ export default function Dashboard() {
     <Screen style={{ backgroundColor: c.background }}>
       {/* design_pref "State · Offline": the last data stays, with this banner; tap it to try again. */}
       {offline ? (
-        <Pressable onPress={() => void retry()} style={s.offlineBar} accessibilityLabel="You're offline. Tap to try again">
+        <Pressable accessibilityRole="button" onPress={() => void retry()} style={s.offlineBar} accessibilityLabel="You're offline. Tap to try again">
           {retrying ? <ActivityIndicator size="small" color={c.warning} /> : <Ionicons name="cloud-offline-outline" size={20} color={c.warning} />}
           {/* MISSING: see missing.md — there is no offline queue, so nothing is saved to "sync later". */}
           <Text style={s.offlineText}>You&apos;re offline — reconnect to update</Text>
@@ -162,7 +162,7 @@ export default function Dashboard() {
             <Text style={{ flex: 1, color: c.text, fontSize: 14, fontWeight: '500' }}>
               {leftOver.total} stop{leftOver.total === 1 ? '' : 's'} left from {leftOver.days.length === 1 ? dayLabel(leftOver.days[0].date) : 'earlier days'}. Move to today?
             </Text>
-            <Pressable onPress={() => void moveToToday()} disabled={moving} style={({ pressed }) => [s.leftOverButton, (pressed || moving) && { opacity: 0.7 }]}>
+            <Pressable accessibilityRole="button" onPress={() => void moveToToday()} disabled={moving} style={({ pressed }) => [s.leftOverButton, (pressed || moving) && { opacity: 0.7 }]}>
               <Text style={{ color: c.onInk, fontWeight: '600', fontSize: 13 }}>{moving ? 'Moving…' : 'Move'}</Text>
             </Pressable>
           </View>
@@ -187,7 +187,7 @@ export default function Dashboard() {
         {/* Today's routes and the next day's, as cards; on an empty day they sit at the bottom */}
         <View style={{ gap: 10, marginTop: empty ? 'auto' : 28, paddingTop: empty ? 28 : 0 }}>
           {cards.map((card) => (
-            <Pressable key={card.key} onPress={card.onPress} style={({ pressed }) => [s.nextCard, card.loose && s.unfinished, pressed && { opacity: 0.85 }]}>
+            <Pressable accessibilityRole="button" key={card.key} onPress={card.onPress} style={({ pressed }) => [s.nextCard, card.loose && s.unfinished, pressed && { opacity: 0.85 }]}>
               <View style={[s.nextIcon, card.loose && { backgroundColor: c.surface }]}>
                 <Ionicons name={card.loose ? 'create-outline' : 'calendar-outline'} size={20} color={card.loose ? c.danger : c.link} />
               </View>

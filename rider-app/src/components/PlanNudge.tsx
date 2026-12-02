@@ -25,7 +25,7 @@ export default function PlanNudge() {
 
   if (premium) {
     return (
-      <Pressable onPress={() => navigate('SubscriptionScreen')} hitSlop={6} style={({ pressed }) => [s.chip, s.premium, pressed && { opacity: 0.8 }]} accessibilityLabel={PREMIUM_NAME}>
+      <Pressable accessibilityRole="button" onPress={() => navigate('SubscriptionScreen')} hitSlop={6} style={({ pressed }) => [s.chip, s.premium, pressed && { opacity: 0.8 }]} accessibilityLabel={PREMIUM_NAME}>
         <MaterialCommunityIcons name="crown" size={15} color={c.onInk} />
         <Text style={[s.chipText, { color: c.onInk }]}>Premium</Text>
       </Pressable>
@@ -40,16 +40,16 @@ export default function PlanNudge() {
 
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} hitSlop={6} style={({ pressed }) => [s.chip, pressed && { opacity: 0.8 }]} accessibilityLabel={trial ? 'Free trial' : 'Upgrade'}>
+      <Pressable accessibilityRole="button" onPress={() => setOpen(true)} hitSlop={6} style={({ pressed }) => [s.chip, pressed && { opacity: 0.8 }]} accessibilityLabel={trial ? 'Free trial' : 'Upgrade'}>
         <Ionicons name="sparkles" size={14} color={c.link} />
         <Text style={s.chipText}>{trial ? 'Free trial' : 'Upgrade'}</Text>
       </Pressable>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={s.backdrop} onPress={() => setOpen(false)}>
+        <Pressable accessible={false} style={s.backdrop} onPress={() => setOpen(false)}>
           {/* Taps on the card itself must not close it. */}
-          <Pressable style={s.card} onPress={() => {}}>
-            <Pressable onPress={() => setOpen(false)} hitSlop={10} style={s.close} accessibilityLabel="Close">
+          <Pressable accessible={false} style={s.card} onPress={() => {}}>
+            <Pressable accessibilityRole="button" onPress={() => setOpen(false)} hitSlop={10} style={s.close} accessibilityLabel="Close">
               <Ionicons name="close" size={22} color={c.textSecondary} />
             </Pressable>
             <View style={s.icon}>
@@ -62,7 +62,7 @@ export default function PlanNudge() {
               {isNew ? 'Add deliveries and plan routes once your plan is active.' : 'Renew to keep adding deliveries.'}
             </Text>
             <LightButton title={trial ? 'Start free trial' : `See ${PREMIUM_NAME}`} onPress={go} style={{ alignSelf: 'stretch', marginTop: 24 }} />
-            <Pressable onPress={() => setOpen(false)} hitSlop={8} style={{ marginTop: 16 }}>
+            <Pressable accessibilityRole="button" onPress={() => setOpen(false)} hitSlop={8} style={{ marginTop: 16 }}>
               <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '500' }}>Not now</Text>
             </Pressable>
           </Pressable>

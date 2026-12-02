@@ -40,7 +40,7 @@ export default function Login({ onGoRegister, onForgot }: { onGoRegister: () => 
             <LightField label="Email" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} placeholder="you@example.ie" />
             <View>
               <LightField label="Password" secureTextEntry autoComplete="password" value={password} onChangeText={setPassword} placeholder="Enter your password" returnKeyType="go" onSubmitEditing={() => { if (email && password) void submit(); }} />
-              <Pressable onPress={() => onForgot(email.trim())} hitSlop={8} style={{ alignSelf: 'flex-end', marginTop: 16 }}>
+              <Pressable accessibilityRole="button" onPress={() => onForgot(email.trim())} hitSlop={8} style={{ alignSelf: 'flex-end', marginTop: 16 }}>
                 <Text style={{ color: c.link, fontSize: 15, fontWeight: '500' }}>Forgot password?</Text>
               </Pressable>
             </View>
@@ -51,7 +51,7 @@ export default function Login({ onGoRegister, onForgot }: { onGoRegister: () => 
           {/* MISSING: see missing.md — there is no Google sign-in in the app or API yet. */}
           <GoogleButton />
 
-          <Pressable onPress={onGoRegister} style={{ alignItems: 'center', marginTop: 'auto', paddingTop: 40, paddingBottom: 8 }}>
+          <Pressable accessibilityRole="button" onPress={onGoRegister} style={{ alignItems: 'center', marginTop: 'auto', paddingTop: 40, paddingBottom: 8 }}>
             <Text style={{ color: c.textSecondary, fontSize: 15 }}>Don&apos;t have an account?  <Text style={{ color: c.link, fontWeight: '600' }}>Sign up</Text></Text>
           </Pressable>
         </KeyboardAwareScrollView>

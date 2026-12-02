@@ -69,7 +69,7 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
   return (
     <Screen style={{ backgroundColor: c.background }}>
         <KeyboardAwareScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
-          <Pressable onPress={step === 'email' ? onBack : () => { setError(''); setStep(step === 'password' ? 'code' : 'email'); }} hitSlop={10} style={s.back}>
+          <Pressable accessibilityRole="button" onPress={step === 'email' ? onBack : () => { setError(''); setStep(step === 'password' ? 'code' : 'email'); }} hitSlop={10} style={s.back}>
             <Text style={s.backText}>‹  Back</Text>
           </Pressable>
 
@@ -98,7 +98,7 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
                 value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ''))} placeholder="123456"
                 returnKeyType="go" onSubmitEditing={() => { if (code.length === 6) void verifyCode(); }} />
               <PButton title="Verify code" icon="checkmark-circle-outline" onPress={verifyCode} loading={busy} disabled={code.length !== 6} chevron style={{ marginTop: 22 }} />
-              <Pressable onPress={sendCode} disabled={busy || cooldown > 0} style={{ alignItems: 'center', paddingVertical: 16 }}>
+              <Pressable accessibilityRole="button" onPress={sendCode} disabled={busy || cooldown > 0} style={{ alignItems: 'center', paddingVertical: 16 }}>
                 <Text style={{ color: c.textSecondary, fontSize: 13 }}>
                   Didn&apos;t get it? <Text style={{ color: cooldown ? c.textMuted : c.primary, fontWeight: '800' }}>{cooldown ? `Resend in ${cooldown}s` : 'Send a new code'}</Text>
                 </Text>

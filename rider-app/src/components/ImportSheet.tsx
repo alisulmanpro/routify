@@ -204,7 +204,7 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
     <View style={{ flex: 1, backgroundColor: c.background, paddingTop: insets.top + 8 }}>
       <StatusBar style="dark" />
       <View style={s.header}>
-        <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Close"><Ionicons name="arrow-back" size={26} color={c.text} /></Pressable>
+        <Pressable accessibilityRole="button" onPress={onClose} hitSlop={12} accessibilityLabel="Close"><Ionicons name="arrow-back" size={26} color={c.text} /></Pressable>
         <Text style={s.title}>{eircodes?.length ? 'Add from photo' : 'Import stops'}</Text>
       </View>
 
@@ -285,7 +285,7 @@ const ProblemCard = memo(function ProblemCard({ p, onEdit, onRecheck, onAccept }
         <Ionicons name={p.state === 'added' ? 'checkmark-circle' : 'remove-circle-outline'} size={20} color={p.state === 'added' ? c.success : c.textSecondary} />
         <Text style={{ flex: 1, color: c.textSecondary, fontSize: 14 }} numberOfLines={1}>{p.address || `Row ${p.index + 1}`}</Text>
         <Text style={{ color: p.state === 'added' ? c.success : c.textSecondary, fontSize: 13, fontWeight: '600' }}>{p.state === 'added' ? 'Added' : 'Skipped'}</Text>
-        {p.state === 'skipped' ? <Pressable onPress={() => onEdit(p.key, { state: 'open' })} hitSlop={8}><Text style={s.link}>Undo</Text></Pressable> : null}
+        {p.state === 'skipped' ? <Pressable accessibilityRole="button" onPress={() => onEdit(p.key, { state: 'open' })} hitSlop={8}><Text style={s.link}>Undo</Text></Pressable> : null}
       </View>
     );
   }
@@ -309,7 +309,7 @@ const ProblemCard = memo(function ProblemCard({ p, onEdit, onRecheck, onAccept }
         <LightButton title="Check again" variant={canAccept ? 'outline' : 'solid'} loading={busy} onPress={() => onRecheck(p)} style={s.action} />
  {canAccept && acceptLabel ? <LightButton title={acceptLabel} variant="solid" disabled={busy} onPress={() => onAccept(p)} style={s.action} /> : null}
       </View>
-      <Pressable onPress={() => onEdit(p.key, { state: 'skipped' })} disabled={busy} hitSlop={8} style={{ alignSelf: 'center', marginTop: 10 }}>
+      <Pressable accessibilityRole="button" onPress={() => onEdit(p.key, { state: 'skipped' })} disabled={busy} hitSlop={8} style={{ alignSelf: 'center', marginTop: 10 }}>
         <Text style={s.link}>Skip this stop</Text>
       </Pressable>
     </View>

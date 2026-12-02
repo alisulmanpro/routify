@@ -157,7 +157,7 @@ export default function GoogleRouteMap({ stops: allStops, position, path, order,
         </View>
       ) : null}
 
-      <Pressable onPress={() => { userMoved.current = false; if (follow && position) map.current?.animateCamera({ center: position, zoom: 17, heading: heading ?? 0, pitch: 35 }, { duration: 400 }); else fit(true); }} hitSlop={6} style={light ? s.fitLight : s.fitDark} accessibilityLabel="Show the whole route">
+      <Pressable accessibilityRole="button" onPress={() => { userMoved.current = false; if (follow && position) map.current?.animateCamera({ center: position, zoom: 17, heading: heading ?? 0, pitch: 35 }, { duration: 400 }); else fit(true); }} hitSlop={6} style={light ? s.fitLight : s.fitDark} accessibilityLabel="Show the whole route">
         <MaterialCommunityIcons name="crosshairs-gps" size={19} color={light ? l.ink : c.primary} />
       </Pressable>
     </View>

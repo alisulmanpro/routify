@@ -43,7 +43,7 @@ export default function VoicePanel({ onText, compact, light }: VoicePanelProps) 
   const ink = light ? { text: lc.text, secondary: lc.textSecondary, active: lc.link, warning: lc.warning } : { text: c.text, secondary: c.textSecondary, active: c.primary, warning: c.warning };
   return (
     <View style={{ alignItems: 'center', paddingVertical: 8 }}>
-      <Pressable onPress={toggle} style={({ pressed }) => [s.mic, { width: size, height: size, borderRadius: size / 2 }, listening && s.micOn, pressed && { opacity: 0.9 }]}>
+      <Pressable accessibilityRole="button" onPress={toggle} accessibilityLabel={listening ? 'Stop listening' : 'Start speaking'} style={({ pressed }) => [s.mic, { width: size, height: size, borderRadius: size / 2 }, listening && s.micOn, pressed && { opacity: 0.9 }]}>
         <View style={[s.micInner, { borderRadius: size / 2 - 8 }, listening ? gradient('linear-gradient(135deg, #FF5368 0%, #E0384F 100%)') : { backgroundColor: '#FFFFFF' }]}>
           <Ionicons name={listening ? 'stop' : 'mic'} size={compact ? 26 : 34} color={listening ? '#fff' : DARK_ON_PRIMARY} />
         </View>

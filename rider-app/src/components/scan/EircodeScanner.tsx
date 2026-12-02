@@ -226,11 +226,11 @@ function ScannerBody({ onEircode, onTypeInstead, onClose, modeSwitch, onAddressM
       <View style={[s.top, { paddingTop: Platform.OS === 'ios' ? 54 : 18 }]}>
         <Text style={s.title}>Scan Eircode</Text>
         {hasPermission && device?.hasTorch ? (
-          <Pressable onPress={() => setTorch((t) => !t)} disabled={!started || !!locked} hitSlop={8} style={[s.round, (!started || !!locked) && { opacity: 0.5 }]} accessibilityLabel={torch ? 'Torch off' : 'Torch on'}>
+          <Pressable accessibilityRole="button" onPress={() => setTorch((t) => !t)} disabled={!started || !!locked} hitSlop={8} style={[s.round, (!started || !!locked) && { opacity: 0.5 }]} accessibilityLabel={torch ? 'Torch off' : 'Torch on'}>
             <Ionicons name={torch ? 'flash' : 'flash-outline'} size={18} color={torch ? '#FFE27A' : '#fff'} />
           </Pressable>
         ) : null}
-        <Pressable onPress={onClose} hitSlop={10} style={s.round} accessibilityLabel="Close"><Ionicons name="close" size={20} color="#fff" /></Pressable>
+        <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10} style={s.round} accessibilityLabel="Close"><Ionicons name="close" size={20} color="#fff" /></Pressable>
       </View>
       {modeSwitch}
 
@@ -242,11 +242,11 @@ function ScannerBody({ onEircode, onTypeInstead, onClose, modeSwitch, onAddressM
             {help && !locked ? (
               <View style={{ flexDirection: 'row', gap: 18, marginTop: 8 }}>
                 {onAddressMode ? (
-                  <Pressable onPress={onAddressMode} hitSlop={6}>
+                  <Pressable accessibilityRole="button" onPress={onAddressMode} hitSlop={6}>
                     <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>No Eircode? Scan the address</Text>
                   </Pressable>
                 ) : null}
-                <Pressable onPress={onTypeInstead} hitSlop={6}>
+                <Pressable accessibilityRole="button" onPress={onTypeInstead} hitSlop={6}>
                   <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>Type it instead</Text>
                 </Pressable>
               </View>

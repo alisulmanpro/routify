@@ -27,12 +27,12 @@ export function LightField({ label, secureTextEntry, style, ...props }: TextInpu
       <Text style={s.label}>{label}</Text>
       <View style={[s.field, focused && { borderColor: c.ink }]}>
         {/* Password fields must reach the API exactly as typed: no auto-capitalised first letter, no autocorrect. */}
-        <TextInput placeholderTextColor={c.placeholder} style={s.fieldText}
+        <TextInput accessibilityLabel={label} placeholderTextColor={c.placeholder} style={s.fieldText}
           {...(secureTextEntry ? { secureTextEntry: hidden, autoCapitalize: 'none' as const, autoCorrect: false, spellCheck: false } : null)} {...props}
           onFocus={(e) => { setFocused(true); reveal(); props.onFocus?.(e); }}
           onBlur={(e) => { setFocused(false); props.onBlur?.(e); }} />
         {secureTextEntry ? (
-          <Pressable onPress={() => setHidden((h) => !h)} hitSlop={10} accessibilityLabel={hidden ? 'Show password' : 'Hide password'}>
+          <Pressable accessibilityRole="button" onPress={() => setHidden((h) => !h)} hitSlop={10} accessibilityLabel={hidden ? 'Show password' : 'Hide password'}>
             <Ionicons name={hidden ? 'eye-outline' : 'eye-off-outline'} size={20} color={c.textSecondary} />
           </Pressable>
         ) : null}
@@ -46,7 +46,7 @@ export function LightButton({ title, onPress, variant = 'solid', icon, loading, 
 }) {
   const fg = variant === 'solid' ? c.onInk : c.text;
   return (
-    <Pressable
+    <Pressable accessibilityRole="button"
       onPress={onPress}
       disabled={disabled || loading}
       accessibilityState={{ disabled: disabled || loading }}
@@ -62,7 +62,7 @@ const GOOGLE_G = require('../../assets/brand/google-g.png');
 
 /** Disabled until Google sign-in exists. MISSING: see missing.md */
 export function GoogleButton({ style }: { style?: ViewStyle }) {
-  return <LightButton title="Continue with Google" variant="outline" icon={<Image source={GOOGLE_G} style={{ width: 20, height: 20 }} resizeMode="contain" />} onPress={() => {}} disabled style={style} />;
+  return <LightButton title="Continue with Google" variant="outline" icon={<Image source={GOOGLE_G} style={{ width: 20, height: 20 }} resizeMode="contain" accessibilityElementsHidden importantForAccessibility="no" />} onPress={() => {}} disabled style={style} />;
 }
 
 export function LightDivider({ text = 'or' }: { text?: string }) {

@@ -112,7 +112,7 @@ function ConfirmBody({ eircode, date, near, existing, onAdded, onRescan, onViewS
       <StatusBar style="dark" />
       <View style={{ flex: 1, backgroundColor: c.background }}>
         <ConfirmMap point={point} fallback={near} style={{ flex: 1 }} />
-        <Pressable onPress={onClose} hitSlop={10} style={[s.back, { top: insets.top + 12 }]} accessibilityLabel="Back">
+        <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10} style={[s.back, { top: insets.top + 12 }]} accessibilityLabel="Back">
           <Ionicons name="arrow-back" size={24} color={c.text} />
         </Pressable>
 
@@ -129,14 +129,14 @@ function ConfirmBody({ eircode, date, near, existing, onAdded, onRescan, onViewS
           <View style={s.field}>
             <TextInput value={parcel} onChangeText={setParcel} placeholder="e.g. RTF-204871" placeholderTextColor={c.placeholder} style={s.input}
               autoCapitalize="characters" autoCorrect={false} maxLength={80} returnKeyType="done" onSubmitEditing={() => { if (!busy) void add(); }} />
-            <Pressable onPress={() => setBarcode(true)} hitSlop={8} accessibilityLabel="Scan the parcel barcode">
+            <Pressable accessibilityRole="button" onPress={() => setBarcode(true)} hitSlop={8} accessibilityLabel="Scan the parcel barcode">
               <MaterialCommunityIcons name="barcode-scan" size={22} color={c.link} />
             </Pressable>
           </View>
 
           {error ? <View style={{ marginTop: 12 }}><LightError text={error} /></View> : null}
           <View style={{ marginTop: error ? 0 : 16 }}>{action}</View>
-          <Pressable onPress={onRescan} hitSlop={8} style={s.rescan} disabled={adding}>
+          <Pressable accessibilityRole="button" onPress={onRescan} hitSlop={8} style={s.rescan} disabled={adding}>
             <MaterialCommunityIcons name="line-scan" size={20} color={c.textLabel} />
             <Text style={{ color: c.textLabel, fontSize: 16, fontWeight: '600' }}>Rescan</Text>
           </Pressable>

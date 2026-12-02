@@ -48,7 +48,7 @@ export default function NewRoute({ initialDate }: { initialDate?: string }) {
     <Screen style={{ backgroundColor: c.background }}>
       <StatusBar style="dark" />
       <KeyboardAwareScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
-        <Pressable onPress={goBack} hitSlop={12} accessibilityLabel="Back" style={{ alignSelf: 'flex-start' }}>
+        <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Back" style={{ alignSelf: 'flex-start' }}>
           <Ionicons name="arrow-back" size={26} color={c.text} />
         </Pressable>
         <Text style={s.title}>New route</Text>
@@ -62,7 +62,7 @@ export default function NewRoute({ initialDate }: { initialDate?: string }) {
           {picked ? (
             <DayTile top="Picked" day={date} on onPress={() => setCalendar((v) => !v)} />
           ) : (
-            <Pressable onPress={() => setCalendar((v) => !v)} style={({ pressed }) => [s.tile, calendar && s.tileOpen, pressed && { opacity: 0.85 }]} accessibilityLabel="Pick a date">
+            <Pressable accessibilityRole="button" onPress={() => setCalendar((v) => !v)} style={({ pressed }) => [s.tile, calendar && s.tileOpen, pressed && { opacity: 0.85 }]} accessibilityLabel="Pick a date">
               <Text style={s.tileTop}>Pick</Text>
               <Ionicons name="calendar-outline" size={28} color={c.text} style={{ marginTop: 6 }} />
             </Pressable>

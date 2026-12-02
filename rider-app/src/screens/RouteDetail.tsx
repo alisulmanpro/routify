@@ -42,7 +42,7 @@ export default function RouteDetail({ id }: { id: string }) {
       <StatusBar style="dark" />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 32 }}>
         <View style={s.header}>
-          <Pressable onPress={goBack} hitSlop={12} accessibilityLabel="Back" style={{ marginTop: 3 }}>
+          <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Back" style={{ marginTop: 3 }}>
             <Ionicons name="arrow-back" size={26} color={c.text} />
           </Pressable>
           <View style={{ flex: 1, marginLeft: 18 }}>
@@ -82,7 +82,7 @@ export default function RouteDetail({ id }: { id: string }) {
               const failed = d.status === 'failed';
               const done = d.status === 'delivered';
               return (
-                <Pressable key={d.id} onPress={() => navigate('DeliveryDetail', { id: d.id })} style={({ pressed }) => [s.row, i > 0 && s.divider, pressed && { opacity: 0.7 }]}>
+                <Pressable accessibilityRole="button" key={d.id} onPress={() => navigate('DeliveryDetail', { id: d.id })} style={({ pressed }) => [s.row, i > 0 && s.divider, pressed && { opacity: 0.7 }]}>
                   <View style={[s.num, failed && { backgroundColor: c.dangerBg }]}>
                     <Text style={{ color: failed ? c.danger : c.text, fontSize: 16, fontWeight: '600' }}>{stop.order}</Text>
                   </View>

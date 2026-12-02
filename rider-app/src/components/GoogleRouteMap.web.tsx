@@ -9,7 +9,7 @@ export default function GoogleRouteMap({ stops, style }: GoogleRouteMapProps) {
     <View style={[{ height: 220, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: c.surface, padding: 16 }, style]}>
       <Text style={{ color: c.text, textAlign: 'center' }}>The route map is available in the mobile app.</Text>
       {next ? (
-        <Pressable onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${next.latitude},${next.longitude}`)}>
+        <Pressable accessibilityRole="button" onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${next.latitude},${next.longitude}`)}>
           <Text style={{ color: c.primary, fontWeight: '700' }}>Open the next stop in Google Maps</Text>
         </Pressable>
       ) : null}

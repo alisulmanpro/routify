@@ -189,7 +189,7 @@ export default function LiveNavigation() {
         <View style={[s.topRow, { top: insets.top > 0 ? 12 : 16 }]}>
           <View style={s.pill}><Text style={s.pillText}>Stop {current.order} of {route.stops.length}</Text></View>
           {/* The route's stops and their status. */}
-          <Pressable onPress={() => navigate('RoutePreview', { routeId: route.id })} hitSlop={8} style={s.round} accessibilityLabel="All stops">
+          <Pressable accessibilityRole="button" onPress={() => navigate('RoutePreview', { routeId: route.id })} hitSlop={8} style={s.round} accessibilityLabel="All stops">
             <Ionicons name="menu" size={26} color={c.text} />
           </Pressable>
         </View>
@@ -220,7 +220,7 @@ export default function LiveNavigation() {
             <Text style={s.label}>NEXT STOP</Text>
             <Text style={s.code} numberOfLines={1}>{title}</Text>
           </View>
-          <Pressable onPress={() => navigate('DeliveryDetail', { id: current.delivery.id })} hitSlop={6} style={s.details} accessibilityLabel="Stop details">
+          <Pressable accessibilityRole="button" onPress={() => navigate('DeliveryDetail', { id: current.delivery.id })} hitSlop={6} style={s.details} accessibilityLabel="Stop details">
             <Ionicons name="document-text-outline" size={24} color={c.text} />
           </Pressable>
         </View>
@@ -229,16 +229,16 @@ export default function LiveNavigation() {
         {!target ? <Text style={{ color: c.warning, fontSize: 14, marginTop: 6 }}>This stop has no map location. Use Navigate or set a pin on the route map.</Text> : null}
 
         {/* Voice directions in Google Maps, as before. */}
-        <Pressable onPress={() => openDirections(current.delivery)} style={({ pressed }) => [s.navigate, pressed && { opacity: 0.88 }]}>
+        <Pressable accessibilityRole="button" onPress={() => openDirections(current.delivery)} style={({ pressed }) => [s.navigate, pressed && { opacity: 0.88 }]}>
           <Ionicons name="navigate-outline" size={24} color="#fff" />
           <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700' }}>Navigate</Text>
         </Pressable>
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 12 }}>
-          <Pressable onPress={() => finishStop('proof')} style={({ pressed }) => [s.result, s.delivered, pressed && { opacity: 0.88 }]}>
+          <Pressable accessibilityRole="button" onPress={() => finishStop('proof')} style={({ pressed }) => [s.result, s.delivered, pressed && { opacity: 0.88 }]}>
             <Ionicons name="checkmark" size={24} color="#fff" />
             <Text style={[s.resultText, { color: '#fff' }]}>Delivered</Text>
           </Pressable>
-          <Pressable onPress={() => finishStop('fail')} style={({ pressed }) => [s.result, s.failed, pressed && { opacity: 0.88 }]}>
+          <Pressable accessibilityRole="button" onPress={() => finishStop('fail')} style={({ pressed }) => [s.result, s.failed, pressed && { opacity: 0.88 }]}>
             <Ionicons name="close" size={24} color={c.danger} />
             <Text style={[s.resultText, { color: c.danger }]}>Failed</Text>
           </Pressable>

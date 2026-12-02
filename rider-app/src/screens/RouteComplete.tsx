@@ -82,7 +82,7 @@ const FailedRow = memo(function FailedRow({ stop, onOpen }: { stop: RouteStop; o
   const d = stop.delivery;
   const { title, address } = stopCardText(d);
   return (
-    <Pressable onPress={() => onOpen(d)} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
+    <Pressable accessibilityRole="button" onPress={() => onOpen(d)} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
       <View style={s.num}><Text style={{ color: c.danger, fontSize: 16, fontWeight: '700' }}>{stop.order}</Text></View>
       <View style={{ flex: 1, marginLeft: 14, marginRight: 8 }}>
         <Text style={s.code} numberOfLines={1}>{title}</Text>

@@ -112,11 +112,11 @@ export default function Paywall() {
   return (
     <Screen style={{ backgroundColor: c.background }}>
       <View style={s.topBar}>
-        <Pressable onPress={goBack} hitSlop={12} accessibilityLabel="Close" style={s.close}>
+        <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Close" style={s.close}>
           <Ionicons name="close" size={24} color={c.text} />
         </Pressable>
         {offer ? (
-          <Pressable onPress={() => void onRestore(offer)} disabled={Boolean(busy)} hitSlop={10}>
+          <Pressable accessibilityRole="button" onPress={() => void onRestore(offer)} disabled={Boolean(busy)} hitSlop={10}>
             <Text style={s.restore}>{busy === 'restore' ? 'Restoring…' : 'Restore'}</Text>
           </Pressable>
         ) : null}
@@ -244,13 +244,13 @@ function TestStoreSheet({ visible, offer, busy, onConfirm, onClose }: { visible:
   const trial = offer.trialDays > 0;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose} />
+      <Pressable accessible={false} style={s.backdrop} onPress={onClose} />
       <View style={s.sheet}>
         <View style={s.grabber} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <MaterialCommunityIcons name="flask-outline" size={20} color={c.link} />
           <Text style={{ flex: 1, color: c.text, fontSize: 16, fontWeight: '700' }}>Test store</Text>
-          <Pressable onPress={onClose} hitSlop={10}><Ionicons name="close" size={22} color={c.textSecondary} /></Pressable>
+          <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10} accessibilityLabel="Close"><Ionicons name="close" size={22} color={c.textSecondary} /></Pressable>
         </View>
         <View style={s.sheetRow}>
           <Text style={{ flex: 1, color: c.text, fontSize: 15, fontWeight: '600' }}>{PREMIUM_NAME} (monthly)</Text>

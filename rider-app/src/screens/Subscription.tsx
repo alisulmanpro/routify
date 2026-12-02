@@ -63,7 +63,7 @@ export default function Subscription() {
   return (
     <Screen style={{ backgroundColor: c.background }}>
       <ScrollView contentContainerStyle={s.body}>
-        <Pressable onPress={goBack} hitSlop={12} accessibilityLabel="Back" style={{ alignSelf: 'flex-start' }}>
+        <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Back" style={{ alignSelf: 'flex-start' }}>
           <Ionicons name="arrow-back" size={26} color={c.text} />
         </Pressable>
         <Text style={s.title}>Subscription</Text>
@@ -230,7 +230,7 @@ function TestStoreControls({ status, autoRenew, busy, onEvent }: { status: strin
       <Text style={s.meta}>Simulate what Google Play and the App Store do over time.</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
         {TEST_EVENTS.filter((t) => t.when(status, autoRenew)).map((t) => (
-          <Pressable key={t.event} onPress={() => onEvent(t.event)} disabled={Boolean(busy)}
+          <Pressable accessibilityRole="button" key={t.event} onPress={() => onEvent(t.event)} disabled={Boolean(busy)}
             style={({ pressed }) => [s.chip, (pressed || busy === `mock-${t.event}`) && { opacity: 0.6 }]}>
             <Text style={s.chipText}>{busy === `mock-${t.event}` ? '…' : t.label}</Text>
           </Pressable>
