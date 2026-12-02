@@ -19,6 +19,8 @@ import Onboarding from './src/screens/Onboarding';
 import { onboardingDone } from './src/lib/permissions';
 import { configureRevenueCat, identifyRider } from './src/lib/revenuecat';
 import AnimatedSplash from './src/components/AnimatedSplash';
+import { ErrorBoundary } from './src/components/ErrorBoundary';
+import { RootErrorFallback, ScreenErrorFallback } from './src/components/ErrorScreens';
 
 // Once per app launch (no-op in Expo Go or without a key).
 configureRevenueCat();
@@ -101,7 +103,10 @@ function ScreenHost() {
     <View style={{ flex: 1, backgroundColor: isLight ? light.background : colors.bg, paddingTop: insets.top }}>
       <BackBar />
       <View style={{ flex: 1 }}>
-        <ScreenRouter />
+        {/* One broken screen shows a way out instead of closing the app; opening another screen tries again. */}
+        <ErrorBoundary context="screen" resetKeys={[current.name, current.params]} fallback={(p) => <ScreenErrorFallback {...p} />}>
+          <ScreenRouter />
+        </ErrorBoundary>
       </View>
     </View>
   );
@@ -208,14 +213,17 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        {/* Saved server data (Home, routes) survives restarts, so screens draw at once and refresh in the background. */}
-        <QueryProvider>
-          <StatusBar style="light" />
-          <Gate />
-          <Splash />
-        </QueryProvider>
-      </AuthProvider>
+      {/* Last resort: if the providers or the gate themselves fail, show a retry instead of a closed app. */}
+      <ErrorBoundary context="root" fallback={(p) => <RootErrorFallback {...p} />}>
+        <AuthProvider>
+          {/* Saved server data (Home, routes) survives restarts, so screens draw at once and refresh in the background. */}
+          <QueryProvider>
+            <StatusBar style="light" />
+            <Gate />
+            <Splash />
+          </QueryProvider>
+        </AuthProvider>
+      </ErrorBoundary>
     </SafeAreaProvider>
   );
 }
