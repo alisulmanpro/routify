@@ -19,17 +19,19 @@ export default function SyncStatus() {
   const [open, setOpen] = useState(false);
   useEffect(() => onOnlineChange(setOnline), []);
 
-  const { waiting, needsAttention } = summary;
-  if (!waiting && !needsAttention) return null;
+  const { waiting, needsAttention, storageProblem } = summary;
+  if (!waiting && !needsAttention && !storageProblem) return null;
   const attention = needsAttention > 0;
+  // Offline saving failed: the changes are kept only while the app stays open, so that is said first.
   const text = attention ? `${needsAttention} need${needsAttention === 1 ? 's' : ''} attention`
-    : summary.sending ? `Sending ${waiting}…` : `${waiting} waiting to sync${online ? '' : ' · offline'}`;
+    : storageProblem ? (waiting ? `${waiting} waiting · saving is off` : 'Offline saving is off')
+      : summary.sending ? `Sending ${waiting}…` : `${waiting} waiting to sync${online ? '' : ' · offline'}`;
 
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} hitSlop={6} accessibilityLabel={text}
+      <Pressable onPress={() => setOpen(true)} hitSlop={6} accessibilityRole="button" accessibilityLabel={text}
         style={({ pressed }) => [s.pill, attention ? s.pillAttention : s.pillWaiting, pressed && { opacity: 0.8 }]}>
-        <Ionicons name={attention ? 'alert-circle' : online ? 'cloud-upload-outline' : 'cloud-offline-outline'} size={16} color={attention ? c.danger : c.warning} />
+        <Ionicons name={attention ? 'alert-circle' : storageProblem ? 'warning-outline' : online ? 'cloud-upload-outline' : 'cloud-offline-outline'} size={16} color={attention ? c.danger : c.warning} />
         <Text style={[s.pillText, { color: attention ? c.danger : c.warning }]}>{text}</Text>
       </Pressable>
 
@@ -40,6 +42,12 @@ export default function SyncStatus() {
             <Text style={s.sub}>
               {online ? 'These changes are saved on this phone and are being sent.' : 'You are offline. These changes are saved on this phone and go out when you are back online.'}
             </Text>
+            {storageProblem ? (
+              <Text style={s.storageNote}>
+                This phone could not open its offline storage. Changes are kept only while the app stays open, so keep it open until they are sent.
+                Closing and reopening the app usually fixes it; if it keeps happening, contact support.
+              </Text>
+            ) : null}
             <ScrollView style={{ maxHeight: 360, alignSelf: 'stretch', marginTop: 16 }}>
               {items.map((item) => <Row key={item.id} item={item} />)}
             </ScrollView>
@@ -90,6 +98,7 @@ const s = StyleSheet.create({
   card: { width: '100%', maxWidth: 420, alignItems: 'center', backgroundColor: c.surface, borderRadius: 24, paddingHorizontal: 24, paddingTop: 28, paddingBottom: 20 },
   title: { color: c.text, fontSize: 22, fontWeight: '700', textAlign: 'center' },
   sub: { color: c.textSecondary, fontSize: 15, lineHeight: 22, textAlign: 'center', marginTop: 8 },
+  storageNote: { color: c.warning, fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: 12 },
   row: { paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.border },
   rowTitle: { color: c.text, fontSize: 15, fontWeight: '600' },
   rowSub: { color: c.textSecondary, fontSize: 14, marginTop: 2 },
