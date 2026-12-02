@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MemoryStore, Outbox, backoffMs, type OutboxItem, type SendOutcome } from '../src/lib/outbox/core';
+import { FallbackStore, MemoryStore, Outbox, backoffMs, type OutboxItem, type SendOutcome } from '../src/lib/outbox/core';
 
 let seq = 0;
 const ids = () => { seq += 1; return { id: `item-${seq}`, key: `key-${seq}` }; };
@@ -142,4 +142,39 @@ test('submit: sent answers at once, offline queues, a rejection goes back to the
   const rejected = await outbox.submit('create', 'c', {}, ids());
   assert.equal(rejected.status, 'rejected');
   assert.equal((await outbox.summary()).needsAttention, 0, 'the rider saw it: not left as needs attention');
+});
+
+// ---- Phone storage fails (FallbackStore) ----
+
+test('storage failure: the rider can keep working, it is reported once, and the outbox says saving is off', async () => {
+  let reports = 0;
+  const broken = { all: async () => { throw new Error('disk I/O error'); }, put: async () => { throw new Error('disk I/O error'); }, remove: async () => { throw new Error('disk I/O error'); } };
+  const store = new FallbackStore(broken, () => { reports += 1; });
+  const server = fakeServer();
+  server.offline = true;
+  const outbox = new Outbox(store, server.send, () => 1_000);
+
+  assert.equal((await outbox.summary()).storageProblem, true, 'a failing first read is already a storage problem');
+  await outbox.enqueue('event', 'stop-1', { type: 'deliver' }, ids());
+  await outbox.enqueue('event', 'stop-2', { type: 'deliver' }, ids());
+
+  const summary = await outbox.summary();
+  assert.equal(summary.waiting, 2, 'items are kept in memory');
+  assert.equal(summary.storageProblem, true);
+  assert.equal(reports, 1, 'reported once, not for every call');
+
+  server.offline = false;
+  await outbox.wake();
+  assert.deepEqual(server.received.map((r) => r.stopId), ['stop-1', 'stop-2']);
+  assert.equal((await outbox.summary()).waiting, 0);
+});
+
+test('healthy storage: nothing is reported and storageProblem stays false', async () => {
+  let reports = 0;
+  const primary = new MemoryStore();
+  const outbox = new Outbox(new FallbackStore(primary, () => { reports += 1; }), fakeServer().send, () => 1_000);
+  await outbox.enqueue('event', 'stop-1', { type: 'arrive' }, ids());
+  assert.equal(primary.rows.size, 1, 'written to the real storage');
+  assert.equal((await outbox.summary()).storageProblem, false);
+  assert.equal(reports, 0);
 });

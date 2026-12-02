@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import type { OutboxItem, OutboxStore } from './core';
+import { migrate } from './migrations';
 
 type Row = {
   id: string; owner: string; kind: OutboxItem['kind']; stop_id: string; payload: string; key: string; created_at: number; attempts: number;
@@ -8,20 +9,20 @@ type Row = {
 
 let database: Promise<SQLite.SQLiteDatabase> | null = null;
 
-/** The outbox table in the app's own SQLite file: it survives restarts, updates and a dead battery mid-route. */
+/**
+ * The outbox table in the app's own SQLite file: it survives restarts, updates and a dead battery mid-route.
+ * The schema is versioned (see ./migrations.ts). A failed open is not remembered: the next call tries again.
+ */
 function open() {
-  database ??= SQLite.openDatabaseAsync('outbox.db').then(async (db) => {
-    await db.execAsync(`
-      PRAGMA journal_mode = WAL;
-      CREATE TABLE IF NOT EXISTS outbox (
-        id TEXT PRIMARY KEY NOT NULL, owner TEXT NOT NULL, kind TEXT NOT NULL, stop_id TEXT NOT NULL, payload TEXT NOT NULL,
-        key TEXT NOT NULL, created_at INTEGER NOT NULL, attempts INTEGER NOT NULL, state TEXT NOT NULL, error TEXT, code TEXT,
-        next_attempt_at INTEGER NOT NULL, label TEXT
-      );
-      CREATE INDEX IF NOT EXISTS outbox_owner_created ON outbox (owner, created_at);
-    `);
-    return db;
-  });
+  if (!database) {
+    const opening = SQLite.openDatabaseAsync('outbox.db').then(async (db) => {
+      await db.execAsync('PRAGMA journal_mode = WAL;');
+      await migrate(db);
+      return db;
+    });
+    database = opening;
+    opening.catch(() => { if (database === opening) database = null; });
+  }
   return database;
 }
 

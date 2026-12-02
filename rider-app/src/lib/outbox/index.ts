@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
+import * as Sentry from '@sentry/react-native';
 import { deleteAsync, documentDirectory, makeDirectoryAsync, moveAsync } from 'expo-file-system/legacy';
 import { api, ApiRequestError, isOnline, NetworkError, newId, onOnlineChange, postFile } from '../api';
 import { queryClient } from '../query';
@@ -7,7 +8,7 @@ import { rememberStopEvent } from '../queries';
 import { applyLocalEvent, toDelivery, type V2BatchStop, type V2EventResult } from '../v2';
 import type { NewStop, StopEvent } from '../v2api';
 import type { Delivery, Route } from '../types';
-import { MemoryStore, Outbox, type OutboxItem, type OutboxSummary, type SendOutcome } from './core';
+import { FallbackStore, Outbox, type OutboxItem, type OutboxSummary, type SendOutcome } from './core';
 import { sqliteStore } from './sqliteStore';
 
 const SYNC_EVERY_MS = 30_000;
@@ -80,8 +81,8 @@ function active(): Outbox {
 
 export function outboxFor(owner: string): Outbox {
   if (current?.owner !== owner) {
-    let store;
-    try { store = sqliteStore(owner); } catch { store = new MemoryStore(); }
+    // If the phone's storage fails the rider can still work (items are kept in memory) and is told; Sentry hears of it.
+    const store = new FallbackStore(sqliteStore(owner), (err) => Sentry.captureException(err, { tags: { area: 'outbox-storage' } }));
     current = { owner, outbox: new Outbox(store, sendItems) };
   }
   return current.outbox;
@@ -120,7 +121,7 @@ export function useSyncLoop(owner: string | undefined) {
 
 /** The outbox's state for the sync indicator (P4.4), live. */
 export function useOutbox(owner: string | undefined) {
-  const [summary, setSummary] = useState<OutboxSummary>({ waiting: 0, needsAttention: 0, sending: false, lastError: null });
+  const [summary, setSummary] = useState<OutboxSummary>({ waiting: 0, needsAttention: 0, sending: false, lastError: null, storageProblem: false });
   const [items, setItems] = useState<OutboxItem[]>([]);
   useEffect(() => {
     if (!owner) return;
