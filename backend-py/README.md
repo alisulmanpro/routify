@@ -63,6 +63,23 @@ Set `EMAIL_PROVIDER` in `.env` (all options are documented in `.env.example`):
 - `brevo`, `sendgrid`, `resend`, `mailgun` and `postmark` use that service's HTTP API with `EMAIL_API_KEY`.
 - `console` (development default) prints emails, including reset codes, to the log. Production refuses it.
 
+Example with Resend (a verified sending domain is required; the API key can be limited to "Sending access"):
+
+```
+EMAIL_PROVIDER=resend
+EMAIL_API_KEY=re_...
+EMAIL_FROM=no-reply@your-verified-domain.com
+EMAIL_FROM_NAME=Routify
+```
+
+## Sign-up code
+
+New riders confirm their email at sign-up: `POST /auth/register/start` (name + email) emails a 6-digit code,
+`POST /auth/register/verify` (optional check) and `POST /auth/register` (with `code`) create the account. The code works like the
+password-reset code: only its HMAC is stored, 5 guesses, a new code replaces the old one, 15 minutes (`SIGNUP_CODE_TTL_MINUTES`).
+`SIGNUP_EMAIL_VERIFICATION=auto` (default) turns this on only when mail is really sent; `on` / `off` force it. With it off,
+`/register/start` only checks that the address is free and `/register` works without a code, as before.
+
 To add another service, subclass `Mailer` (or `HttpMailer` for a JSON API) in `app/services/mailer/providers.py`, add it to
 `PROVIDERS` in `app/services/mailer/__init__.py`, and add its name to `EMAIL_PROVIDERS` in `app/config.py`.
 

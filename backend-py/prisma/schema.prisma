@@ -117,6 +117,8 @@ model User {
   // Bumped when the password changes; access tokens carry it, so older tokens stop working at once.
   tokenVersion         Int             @default(0)
   lastActiveAt         DateTime?
+  // Set when the rider proved they own the address (the sign-up code). Null for accounts made before that existed.
+  emailVerifiedAt      DateTime?
 
   // The city a rider delivers in (null until detected or typed). Address lookups are scoped to it.
   areaCity        String?     @db.VarChar(120)
@@ -410,6 +412,23 @@ model PasswordReset {
   @@index([userId, createdAt(sort: Desc)])
   @@index([expiresAt])
   @@map("password_resets")
+}
+
+// One-time codes that prove an email address at sign-up, before any account exists (so keyed by email, not by user).
+// Same rules as PasswordReset: only an HMAC of the code is stored; it dies when used, replaced, expired or guessed wrong too often.
+model SignupCode {
+  id        String    @id @db.VarChar(24)
+  email     String    @db.VarChar(254)
+  codeHash  String    @db.VarChar(64)
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  ip        String?   @db.VarChar(64)
+  createdAt DateTime  @default(now())
+
+  @@index([email, createdAt(sort: Desc)])
+  @@index([expiresAt])
+  @@map("signup_codes")
 }
 
 model AuditLog {

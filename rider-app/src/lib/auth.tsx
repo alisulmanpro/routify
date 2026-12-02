@@ -7,7 +7,8 @@ import { setMonitoringUser } from './sentry';
 import type { User } from './types';
 
 type AuthState = { user: User | null; loading: boolean };
-type RegisterInput = { fullName: string; email: string; password: string; confirmPassword: string };
+/** `code` is the 6-digit code emailed at the start of sign-up; the server needs it only while it asks riders to confirm their email. */
+type RegisterInput = { fullName: string; email: string; password: string; confirmPassword: string; code?: string };
 type AuthContextValue = AuthState & {
   login: (email: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;

@@ -18,6 +18,8 @@ class ConfigError(RuntimeError):
 
 # console: prints emails to the log (development only) · disabled: drops them · the rest send for real.
 EMAIL_PROVIDERS = ("console", "disabled", "smtp", "brevo", "sendgrid", "resend", "mailgun", "postmark")
+# on: sign-up needs an emailed code · off: it does not · auto: on when mail is really sent (not console/disabled).
+SIGNUP_EMAIL_MODES = ("auto", "on", "off")
 _EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 
@@ -150,6 +152,8 @@ class Settings:
     SMTP_PASSWORD: str | None
     SMTP_SECURITY: str
     PASSWORD_RESET_TTL_MINUTES: int
+    SIGNUP_EMAIL_VERIFICATION: str
+    SIGNUP_CODE_TTL_MINUTES: int
     payment_stores: tuple[str, ...]
     ALLOW_MOCK_STORE: bool
     APPLE_BUNDLE_ID: str | None
@@ -172,6 +176,14 @@ class Settings:
     @property
     def is_test(self) -> bool:
         return self.NODE_ENV == "test"
+
+    @property
+    def signup_needs_code(self) -> bool:
+        """Whether a new rider must prove their email with an emailed code. `auto` follows the mail provider, so an
+        API with no email configured keeps accepting sign-ups (as before) instead of locking everyone out."""
+        if self.SIGNUP_EMAIL_VERIFICATION == "auto":
+            return self.EMAIL_PROVIDER not in ("console", "disabled")
+        return self.SIGNUP_EMAIL_VERIFICATION == "on"
 
 
 def load_settings() -> Settings:
@@ -287,6 +299,8 @@ def load_settings() -> Settings:
         SMTP_PASSWORD=_str("SMTP_PASSWORD"),
         SMTP_SECURITY=_enum("SMTP_SECURITY", ("starttls", "ssl", "none"), "starttls"),
         PASSWORD_RESET_TTL_MINUTES=_int("PASSWORD_RESET_TTL_MINUTES", 15, lo=5, hi=60),
+        SIGNUP_EMAIL_VERIFICATION=_enum("SIGNUP_EMAIL_VERIFICATION", SIGNUP_EMAIL_MODES, "auto"),
+        SIGNUP_CODE_TTL_MINUTES=_int("SIGNUP_CODE_TTL_MINUTES", 15, lo=5, hi=60),
         payment_stores=_stores(is_production),
         ALLOW_MOCK_STORE=_bool("ALLOW_MOCK_STORE") or False,
         APPLE_BUNDLE_ID=_str("APPLE_BUNDLE_ID"),
