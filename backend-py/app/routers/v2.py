@@ -246,8 +246,11 @@ async def route_geometry(request: Request):
     actor = await authenticate(request, "rider")
     route_id = (await validate(request, params=IdParams))["params"].id
     version, data = await v2.route_geometry(actor, route_id)
-    headers = {"ETag": version, "Cache-Control": "private, no-cache"}
-    if _etag_matches(request, version):
+    # The route version alone is not enough: a client that cached the straight-line answer (no road router then) holds that
+    # bare version, and would get a 304 for ever after the router came back. A road line has its own ETag.
+    etag = f'{version[:-1]}.road"' if data.get("path") else version
+    headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
+    if _etag_matches(request, etag):
         return Response(status_code=304, headers=headers)
     return respond(data, headers=headers)
 

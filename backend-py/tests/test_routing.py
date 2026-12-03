@@ -219,6 +219,37 @@ async def test_route_line_comes_from_our_osrm_once_per_route_version(client):
         routing_service.set_route_for_tests()
 
 
+async def test_a_client_holding_the_straight_line_answer_gets_the_road_line_once_the_router_is_back(client):
+    _, auth = await rider(client, "p6-geometry-late@example.com")
+    built = await route_with_stops(client, auth, 3)
+    url = f"/api/v2/routes/{built['id']}/geometry"
+
+    async def none(points, steps):
+        return None
+
+    async def road(points, steps):
+        return {"path": "_p~iF~ps|U_ulLnnqC", "legs": [{"distanceKm": 1.0, "durationMin": 4.0}] * (len(points) - 1),
+                "distanceKm": float(len(points) - 1), "durationMin": 4.0 * (len(points) - 1)}
+
+    routing_service.set_route_for_tests(none)
+    try:
+        straight = await client.get(url, headers=auth)
+        assert straight.json()["data"]["path"] is None
+        old = straight.headers["etag"]
+        assert (await client.get(url, headers={**auth, "If-None-Match": old})).status_code == 304, "still no router: nothing new"
+    finally:
+        routing_service.set_route_for_tests()
+
+    routing_service.set_route_for_tests(road)
+    try:
+        res = await client.get(url, headers={**auth, "If-None-Match": old})
+        assert res.status_code == 200 and res.json()["data"]["path"] == "_p~iF~ps|U_ulLnnqC", "the cached straight line is replaced"
+        assert res.headers["etag"] != old
+        assert (await client.get(url, headers={**auth, "If-None-Match": res.headers["etag"]})).status_code == 304
+    finally:
+        routing_service.set_route_for_tests()
+
+
 async def test_navigation_reroutes_through_the_backend(client):
     _, auth = await rider(client, "p6-navigation@example.com")
 
