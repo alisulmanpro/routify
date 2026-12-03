@@ -30,7 +30,11 @@ export default function Login({ onGoRegister, onForgot }: { onGoRegister: () => 
   return (
     <Screen style={{ backgroundColor: c.background }}>
         <StatusBar style="dark" />
-        <KeyboardAwareScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" footer={
+          <Pressable accessibilityRole="button" onPress={onGoRegister} style={{ alignItems: 'center', paddingVertical: 12 }}>
+            <Text style={{ color: c.textSecondary, fontSize: 15 }}>Don&apos;t have an account?  <Text style={{ color: c.link, fontWeight: '600' }}>Sign up</Text></Text>
+          </Pressable>
+        }>
           <LightBrand />
           <Text style={s.title}>Welcome back</Text>
           <Text style={s.subtitle}>Sign in to start your deliveries</Text>
@@ -51,9 +55,6 @@ export default function Login({ onGoRegister, onForgot }: { onGoRegister: () => 
           {/* MISSING: see missing.md — there is no Google sign-in in the app or API yet. */}
           <GoogleButton />
 
-          <Pressable accessibilityRole="button" onPress={onGoRegister} style={{ alignItems: 'center', marginTop: 'auto', paddingTop: 40, paddingBottom: 8 }}>
-            <Text style={{ color: c.textSecondary, fontSize: 15 }}>Don&apos;t have an account?  <Text style={{ color: c.link, fontWeight: '600' }}>Sign up</Text></Text>
-          </Pressable>
         </KeyboardAwareScrollView>
     </Screen>
   );
@@ -66,7 +67,7 @@ export function BrandMark() {
 }
 
 const s = StyleSheet.create({
-  page: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 72, paddingBottom: 32 },
+  page: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 72, paddingBottom: 16 },
   mark: { width: 76, height: 70, marginBottom: 16 },
   title: { color: c.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.6, marginTop: 52, marginBottom: 8 },
   subtitle: { color: c.textSecondary, fontSize: 16, lineHeight: 22, marginBottom: 36 },

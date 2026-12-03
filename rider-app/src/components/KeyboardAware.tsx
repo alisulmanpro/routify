@@ -1,5 +1,5 @@
-import { createContext, forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Keyboard, Platform, ScrollView, StyleSheet, TextInput, type KeyboardEvent, type TextInputProps, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from 'react-native';
+import { createContext, forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Keyboard, Platform, ScrollView, StyleSheet, TextInput, View, type KeyboardEvent, type TextInputProps, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from 'react-native';
 import { iosNoAutofill } from '../lib/inputs';
 
 /**
@@ -9,6 +9,9 @@ import { iosNoAutofill } from '../lib/inputs';
  * KeyboardAvoidingView leaves inputs underneath it. This adds the keyboard's height as extra scroll room and scrolls the
  * focused field into view, on open and whenever focus moves to another field. It only uses React Native's own Keyboard
  * API, so it works in Expo Go (react-native-keyboard-controller would need a development build).
+ *
+ * `footer` is pinned under the scrolling content and rides on top of the keyboard (e.g. "Already have an account? Sign in"),
+ * so it is always visible however tall the form is. Without a footer the content just gets extra scroll room.
  */
 
 const GAP = 24; // space kept between the focused field and the top of the keyboard
@@ -26,27 +29,33 @@ export const RevealingTextInput = forwardRef<TextInput, TextInputProps>(function
   return <TextInput ref={ref} {...iosNoAutofill(props.secureTextEntry)} {...props} onFocus={(e) => { reveal(); props.onFocus?.(e); }} />;
 });
 
-export const KeyboardAwareScrollView = forwardRef<ScrollView, ScrollViewProps>(function KeyboardAwareScrollView(
-  { contentContainerStyle, onScroll, children, ...props }, ref,
+export const KeyboardAwareScrollView = forwardRef<ScrollView, ScrollViewProps & { footer?: ReactNode }>(function KeyboardAwareScrollView(
+  { contentContainerStyle, onScroll, footer, children, ...props }, ref,
 ) {
   const scrollRef = useRef<ScrollView>(null);
+  const viewportRef = useRef<View>(null);
   useImperativeHandle(ref, () => scrollRef.current as ScrollView);
   const offset = useRef(0);
   const keyboardTop = useRef<number | null>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
+  const hasFooter = footer != null && footer !== false;
+
   const reveal = useCallback(() => {
-    // Wait a frame so the extra bottom room exists before scrolling into it.
+    // Wait a frame so the extra bottom room (or the footer's new position) exists before scrolling into it.
     setTimeout(() => {
       const input = TextInput.State.currentlyFocusedInput();
       const top = keyboardTop.current;
       if (!input || top == null) return;
-      input.measureInWindow((_x, y, _w, height) => {
-        const overlap = y + height + GAP - top;
+      const scrollToReveal = (limit: number) => input.measureInWindow((_x, y, _w, height) => {
+        const overlap = y + height + GAP - limit;
         if (overlap > 0) scrollRef.current?.scrollTo({ y: offset.current + overlap, animated: true });
       });
-    }, Platform.OS === 'ios' ? 0 : 60);
-  }, []);
+      // With a footer the visible area ends where the scroll view ends (above the footer), not at the keyboard.
+      if (hasFooter && viewportRef.current) viewportRef.current.measureInWindow((_x, y, _w, height) => scrollToReveal(Math.min(top, y + height)));
+      else scrollToReveal(top);
+    }, hasFooter ? 80 : Platform.OS === 'ios' ? 0 : 60);
+  }, [hasFooter]);
 
   useEffect(() => {
     const show = Keyboard.addListener(SHOW, (e: KeyboardEvent) => {
@@ -69,15 +78,29 @@ export const KeyboardAwareScrollView = forwardRef<ScrollView, ScrollViewProps>(f
   const container = useMemo(() => {
     const flat = StyleSheet.flatten(contentContainerStyle) ?? {};
     const base = Number(flat.paddingBottom ?? flat.paddingVertical ?? flat.padding ?? 0);
-    return [flat, { paddingBottom: base + keyboardHeight }];
-  }, [contentContainerStyle, keyboardHeight]);
+    // With a footer the scroll view itself gets shorter when the keyboard opens, so it needs no extra room.
+    return [flat, { paddingBottom: base + (hasFooter ? 0 : keyboardHeight) }];
+  }, [contentContainerStyle, keyboardHeight, hasFooter]);
+
+  const scroll = (
+    <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      scrollEventThrottle={16} {...props} style={[hasFooter && { flex: 1 }, props.style]} onScroll={handleScroll} contentContainerStyle={container}>
+      {children}
+    </ScrollView>
+  );
 
   return (
     <KeyboardAwareContext.Provider value={reveal}>
-      <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-        scrollEventThrottle={16} {...props} onScroll={handleScroll} contentContainerStyle={container}>
-        {children}
-      </ScrollView>
+      {hasFooter ? (
+        <View style={{ flex: 1 }}>
+          <View ref={viewportRef} style={{ flex: 1 }}>{scroll}</View>
+          <View style={[styles.footer, { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 12 : 32 }]}>{footer}</View>
+        </View>
+      ) : scroll}
     </KeyboardAwareContext.Provider>
   );
+});
+
+const styles = StyleSheet.create({
+  footer: { paddingHorizontal: 24, paddingTop: 8 },
 });
