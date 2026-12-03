@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Routify",
-    "slug": "delivery-planner",
+    "slug": "routify",
     "version": "1.0.0",
     "runtimeVersion": {
       "policy": "fingerprint"
