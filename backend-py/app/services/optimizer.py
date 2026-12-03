@@ -33,7 +33,8 @@ def _vroom_url() -> str:
 
 async def _post_vroom(body: dict) -> dict:
     async with httpx.AsyncClient(timeout=VROOM_TIMEOUT) as client:
-        res = await client.post(_vroom_url(), json=body)
+        # VROOM answers on its root path; the trailing slash also lets a proxy that serves it under /vroom/ match.
+        res = await client.post(f"{_vroom_url()}/", json=body, headers=routing_service.routing_headers())
     if res.status_code >= 400:
         raise RuntimeError(f"VROOM responded {res.status_code}: {res.text[:200]}")
     return res.json()

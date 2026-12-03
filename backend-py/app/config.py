@@ -109,6 +109,7 @@ class Settings:
     OSRM_PROFILE: str
     VROOM_URL: str
     VROOM_PROFILE: str
+    ROUTING_SECRET: str
     PLANNER_INLINE_MAX: int
     PLAN_JOB_WAIT_SECONDS: int
     STORAGE_BACKEND: str
@@ -247,6 +248,9 @@ def load_settings() -> Settings:
         # Route optimisation by our VROOM (infra/routing); empty = the built-in Python planner only.
         VROOM_URL=(_str("VROOM_URL") or "").rstrip("/"),
         VROOM_PROFILE=_str("VROOM_PROFILE", "bike") or "bike",
+        # Shared secret sent as X-Routing-Key to our OSRM/VROOM when they sit behind the HTTPS proxy in infra/routing
+        # (Caddyfile.example). Empty = no header (OSRM/VROOM on localhost or a private network).
+        ROUTING_SECRET=_str("ROUTING_SECRET") or "",
         # Plans up to this many stops run inside the API (a few ms); larger ones always go to the worker process.
         PLANNER_INLINE_MAX=_int("PLANNER_INLINE_MAX", 8, lo=0, hi=12),
         # How long a v1 build/optimise request waits for the worker before answering 503.

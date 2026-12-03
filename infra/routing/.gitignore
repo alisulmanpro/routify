@@ -1,5 +1,9 @@
 # Map data and OSRM files (hundreds of MB): made by scripts/prepare-ireland.sh, never committed.
 data/
 .env
+# The proxy's shared secret and the server's own Caddyfile (copy of Caddyfile.example); never committed.
+caddy.env
+Caddyfile
+prepare.log
 bench/results/
 __pycache__/
