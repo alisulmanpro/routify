@@ -17,7 +17,7 @@ from ..errors import AppError, conflict, forbidden, unauthorized, unprocessable,
 from ..http import now
 from ..ids import new_id
 from ..security import generate_refresh_token, hash_password, hash_password_sync, hash_token, sign_access_token, verify_password
-from . import jobs
+from . import google_auth, jobs
 from .audit_service import audit
 from .geocoding_service import detect_service_area, find_service_area
 from .mailer import send_email, send_in_background
@@ -121,6 +121,77 @@ async def register(data: dict, ctx: dict) -> dict:
     tokens = await _issue_tokens(user, user_agent=ctx.get("userAgent"))
     await _send_welcome(user)
     return {"user": serialize_user(user), **tokens}
+
+
+# ---------- Continue with Google ----------
+# The app signs in with Google, sends the ID token, and gets the same tokens /auth/login would give. Accounts are matched on
+# Google's permanent user id (`sub`), not the email, which can change. A first sign-in either links an existing account that
+# has the same (Google-verified) email, or creates a new rider account.
+
+async def _link_google(user: Any, claims: dict, ctx: dict) -> Any:
+    """Links Google to an existing account that has the same email.
+
+    If that account's address was never verified (made before sign-up codes, or while they were off) somebody else could have
+    registered it with their own password before the real owner showed up, and Google would hand them the owner's data. So
+    its password is thrown away and every session is signed out: the owner now proves the address through Google, and can set
+    a new password with "Forgot password".
+    """
+    _assert_rider_can_sign_in(user)  # before anything changes: an admin's or a suspended account's password must not be touched
+    if not user.emailVerifiedAt:
+        await db.refreshtoken.update_many(where={"userId": user.id, "revokedAt": None}, data={"revokedAt": now()})
+        user = await db.user.update(where={"id": user.id}, data={
+            "passwordHash": await hash_password(secrets.token_urlsafe(32)), "tokenVersion": {"increment": 1}, "emailVerifiedAt": now(),
+        })
+        await invalidate_user(user.id)
+        await _notify_password_changed(user)
+    await _add_google_identity(user.id, claims)
+    await audit({"id": user.id, "email": user.email}, "auth.google_linked", ip=ctx.get("ip"))
+    return user
+
+
+def _assert_rider_can_sign_in(user: Any) -> None:
+    if user.status != "active":
+        raise forbidden("Your account is suspended. Contact support.", "ACCOUNT_SUSPENDED")
+    if user.role != "rider":
+        raise forbidden("Please sign in with a rider account.", "WRONG_CLIENT")
+
+
+async def _add_google_identity(user_id: str, claims: dict) -> None:
+    try:
+        await db.authidentity.create(data={"id": new_id(), "userId": user_id, "provider": "google", "subject": claims["sub"], "email": claims["email"]})
+    except UniqueViolationError:
+        pass  # a parallel request linked it first
+
+
+async def google_sign_in(*, token: str, ctx: dict) -> tuple[dict, bool]:
+    """Returns the session (like login) and whether a new account was created."""
+    claims = await google_auth.verify_google_token(token)
+    created = False
+    identity = await db.authidentity.find_first(where={"provider": "google", "subject": claims["sub"]})
+    user = await db.user.find_unique(where={"id": identity.userId}) if identity else None
+    if user is None:
+        user = await db.user.find_unique(where={"email": claims["email"]})
+        if user is not None:
+            user = await _link_google(user, claims, ctx)
+        else:
+            name = claims["name"] or claims["email"].split("@")[0]
+            try:
+                # No password: a random one nobody knows. "Forgot password" lets the rider set one later.
+                user = await create_rider_account(full_name=name[:120], email=claims["email"], password=secrets.token_urlsafe(32), email_verified=True)
+            except AppError as error:
+                if error.code != "EMAIL_TAKEN":
+                    raise
+                # Someone created it between our lookup and now: treat it like the account that was there.
+                user = await _link_google(await db.user.find_unique(where={"email": claims["email"]}), claims, ctx)
+            else:
+                created = True
+                await _add_google_identity(user.id, claims)
+                await _send_welcome(user)
+
+    _assert_rider_can_sign_in(user)
+    user = await db.user.update(where={"id": user.id}, data={"lastActiveAt": now()})
+    tokens = await _issue_tokens(user, user_agent=ctx.get("userAgent"))
+    return {"user": serialize_user(user), "isNewUser": created, **tokens}, created
 
 
 # ---------- Sign-up email code ----------

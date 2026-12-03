@@ -83,6 +83,19 @@ password-reset code: only its HMAC is stored, 5 guesses, a new code replaces the
 To add another service, subclass `Mailer` (or `HttpMailer` for a JSON API) in `app/services/mailer/providers.py`, add it to
 `PROVIDERS` in `app/services/mailer/__init__.py`, and add its name to `EMAIL_PROVIDERS` in `app/config.py`.
 
+## Continue with Google
+
+`POST /auth/google` (body `{ "idToken": "..." }`, rider app only) takes the ID token the app gets from Google Sign-In and returns the same
+session `/auth/login` does (`201` + `isNewUser: true` the first time). Set `GOOGLE_CLIENT_IDS` (comma-separated OAuth client ids: the **Web**
+client id the app asks the token for, optionally the Android / iOS ones); empty = off, and `GET /config` reports `googleSignIn: false` so the app
+hides the button. The token's signature, expiry, issuer and audience are checked with `google-auth`; only an address Google verified is used.
+
+Accounts are matched on Google's permanent user id (table `auth_identities`), not the email. A first sign-in links the account that has the
+same email, or creates a new rider (no password: a random one nobody knows; "Forgot password" sets one later). **Takeover guard:** if the matching
+account's email was never verified (made before sign-up codes, or while they were off), its password is replaced and all its sessions are signed
+out when Google is linked, so a stranger who registered someone else's address first cannot keep access. Admin and suspended accounts are refused
+before anything is changed.
+
 ## Forgot password
 
 1. `POST /api/v1/auth/forgot-password` `{email}`: always answers `200 {sent: true}`, so the response never shows whether an

@@ -138,6 +138,7 @@ model User {
   subscription  Subscription?
   payments      Payment[]
   refreshTokens RefreshToken[]
+  authIdentities AuthIdentity[]
   passwordResets PasswordReset[]
   storePurchases StorePurchase[]
   idempotencyKeys IdempotencyKey[]
@@ -148,6 +149,22 @@ model User {
   @@index([status])
   @@index([createdAt(sort: Desc)])
   @@map("users")
+}
+
+/// A sign-in method linked to an account (Google today, Apple later). The provider's own user id (`subject`) never changes,
+/// while the email on the provider's side can, so this is what a returning "Continue with Google" is matched on.
+model AuthIdentity {
+  id        String   @id @db.VarChar(24)
+  userId    String   @db.VarChar(24)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider  String   @db.VarChar(20)
+  subject   String   @db.VarChar(255)
+  email     String?  @db.VarChar(254)
+  createdAt DateTime @default(now())
+
+  @@unique([provider, subject])
+  @@index([userId])
+  @@map("auth_identities")
 }
 
 model Delivery {

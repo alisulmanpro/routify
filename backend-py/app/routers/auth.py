@@ -52,6 +52,10 @@ class LoginBody(Schema):
     client: Literal["mobile", "web"] = "mobile"
 
 
+class GoogleBody(Schema):
+    idToken: Annotated[str, StringConstraints(strip_whitespace=True, min_length=20, max_length=4096)]
+
+
 class RefreshBody(Schema):
     refreshToken: Annotated[str, StringConstraints(min_length=20, max_length=200)] | None = None
     client: Literal["mobile", "web"] = "mobile"
@@ -169,6 +173,15 @@ async def login(request: Request):
     await limit(request, auth_limiter)
     body = (await validate(request, body=LoginBody))["body"]
     return _respond(await auth.login(email=body.email, password=body.password, client=body.client, ctx=ctx(request)), body.client)
+
+
+@router.post("/google")
+async def google_sign_in(request: Request):
+    """"Continue with Google" from the mobile app: verifies Google's ID token and returns the same session /auth/login does."""
+    await limit(request, auth_limiter)
+    body = (await validate(request, body=GoogleBody))["body"]
+    result, created = await auth.google_sign_in(token=body.idToken, ctx=ctx(request))
+    return _respond(result, "mobile", 201 if created else 200)
 
 
 @router.post("/refresh")
