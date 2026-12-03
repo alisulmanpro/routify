@@ -26,6 +26,15 @@ GOOGLE_BLOCK = 25
 GOOGLE_MATRIX_URL = "https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix"
 
 
+def routing_headers() -> dict[str, str]:
+    """Headers for our own OSRM and VROOM. X-Routing-Key is the shared secret that the HTTPS proxy in front of them
+    (infra/routing/Caddyfile.example) checks; it is only sent when ROUTING_SECRET is set."""
+    headers = {"User-Agent": "routify-api"}
+    if env.ROUTING_SECRET:
+        headers["X-Routing-Key"] = env.ROUTING_SECRET
+    return headers
+
+
 def _waypoint(p: dict) -> dict:
     return {"waypoint": {"location": {"latLng": {"latitude": p["latitude"], "longitude": p["longitude"]}}}}
 
@@ -77,7 +86,7 @@ async def _osrm_matrix(points: list[dict]) -> dict | None:
         return None
     url = f"{env.OSRM_URL}/table/v1/{env.OSRM_PROFILE}/{_coords(points)}"
     async with httpx.AsyncClient(timeout=TIMEOUT * 3) as client:
-        res = await client.get(url, params={"annotations": "duration,distance"}, headers={"User-Agent": "routify-api"})
+        res = await client.get(url, params={"annotations": "duration,distance"}, headers=routing_headers())
     if res.status_code >= 400:
         raise RuntimeError(f"OSRM responded {res.status_code}")
     body = res.json()
@@ -132,7 +141,7 @@ async def _osrm_route(points: list[dict], steps: bool) -> dict | None:
     url = f"{env.OSRM_URL}/route/v1/{env.OSRM_PROFILE}/{_coords(points)}"
     params = {"overview": "full", "geometries": "polyline", "steps": "true" if steps else "false"}
     async with httpx.AsyncClient(timeout=TIMEOUT * 3) as client:
-        res = await client.get(url, params=params, headers={"User-Agent": "routify-api"})
+        res = await client.get(url, params=params, headers=routing_headers())
     if res.status_code >= 400:
         raise RuntimeError(f"OSRM route responded {res.status_code}")
     body = res.json()

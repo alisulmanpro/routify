@@ -1,0 +1,15 @@
+# HTTPS + shared-secret front for OSRM (:5000) and VROOM (:3000), both bound to 127.0.0.1. See README, "Run it on a server".
+# Replace the hostname. With no domain: <ip-with-dashes>.sslip.io, e.g. 150-230-127-232.sslip.io.
+# ROUTING_SECRET comes from the container's environment (docker run --env-file caddy.env); it is not in this file.
+150-230-127-232.sslip.io {
+	@ok header X-Routing-Key {$ROUTING_SECRET}
+	handle @ok {
+		handle_path /osrm/* {
+			reverse_proxy 127.0.0.1:5000
+		}
+		handle_path /vroom/* {
+			reverse_proxy 127.0.0.1:3000
+		}
+	}
+	respond "unauthorized" 401
+}

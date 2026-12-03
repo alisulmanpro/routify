@@ -124,6 +124,57 @@ async def test_our_osrm_has_no_60_point_cap(client, monkeypatch):
         routing_service.set_matrix_for_tests()
 
 
+def fake_http(monkeypatch, handler):
+    """Every httpx.AsyncClient the services open answers through `handler` instead of the network."""
+    import httpx
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+
+
+async def test_our_osrm_and_vroom_get_the_routing_secret_header(monkeypatch):
+    import httpx
+
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, str(request.url.copy_with(query=None)), request.headers.get("x-routing-key")))
+        if request.url.path.startswith("/osrm/table"):
+            return httpx.Response(200, json={"code": "Ok", "durations": [[0, 1], [1, 0]], "distances": [[0, 5], [5, 0]]})
+        return httpx.Response(200, json={"code": 0})
+
+    fake_http(monkeypatch, handler)
+    points = [{"latitude": 53.3, "longitude": -6.3}, {"latitude": 53.31, "longitude": -6.29}]
+    secret_env = dataclasses.replace(routing_service.env, OSRM_URL="https://routing.test/osrm", VROOM_URL="https://routing.test/vroom", ROUTING_SECRET="s3cret")
+    monkeypatch.setattr(routing_service, "env", secret_env)
+    monkeypatch.setattr(optimizer, "env", secret_env)
+
+    assert (await routing_service._osrm_matrix(points))["durations"] == [[0, 1], [1, 0]]
+    await optimizer._post_vroom({"vehicles": [], "jobs": []})
+
+    assert seen[0][2] == "s3cret" and seen[0][1].startswith("https://routing.test/osrm/table/")
+    # VROOM is posted to its root path, which the proxy serves as /vroom/.
+    assert seen[1] == ("POST", "https://routing.test/vroom/", "s3cret")
+
+
+async def test_no_routing_secret_means_no_header(monkeypatch):
+    import httpx
+
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("x-routing-key"))
+        return httpx.Response(200, json={"code": 0})
+
+    fake_http(monkeypatch, handler)
+    plain_env = dataclasses.replace(routing_service.env, VROOM_URL="http://127.0.0.1:3000", ROUTING_SECRET="")
+    monkeypatch.setattr(routing_service, "env", plain_env)
+    monkeypatch.setattr(optimizer, "env", plain_env)
+    await optimizer._post_vroom({})
+    assert seen == [None]
+    assert routing_service.routing_headers() == {"User-Agent": "routify-api"}
+
+
 async def test_route_line_comes_from_our_osrm_once_per_route_version(client):
     import uuid
 
