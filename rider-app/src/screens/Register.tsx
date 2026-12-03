@@ -6,7 +6,8 @@ import { ApiRequestError, API_URL, get, post } from '../lib/api';
 import type { PublicConfig } from '../lib/types';
 import { StatusBar } from 'expo-status-bar';
 import { Screen } from '../components/Kit';
-import { GoogleButton, LightBrand, LightButton, LightDivider, LightError, LightField } from '../components/LightKit';
+import { GoogleSignIn } from '../components/GoogleSignIn';
+import { LightBrand, LightButton, LightError, LightField } from '../components/LightKit';
 import { AUTOFILL } from '../lib/inputs';
 import { CODE_LENGTH, RESEND_SECONDS, detailsProblem, onlyCodeDigits, passwordProblem, stepAfterDetails, stepBefore, type SignupStartResult, type SignupStep } from '../lib/signupFlow';
 import { light as c } from '../lib/theme';
@@ -119,9 +120,7 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
                   returnKeyType="go" onSubmitEditing={() => { if (form.fullName && form.email) void start(false); }} />
               </View>
               <LightButton title="Send code" onPress={() => start(false)} loading={busy} disabled={!form.fullName.trim() || !email} style={{ marginTop: 28 }} />
-              <LightDivider />
-              {/* MISSING: see missing.md — there is no Google sign-in in the app or API yet. */}
-              <GoogleButton />
+              <GoogleSignIn onError={setError} disabled={busy} />
             </>
           ) : null}
 

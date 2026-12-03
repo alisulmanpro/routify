@@ -5,7 +5,8 @@ import { useAuth } from '../lib/auth';
 import { ApiRequestError, API_URL } from '../lib/api';
 import { StatusBar } from 'expo-status-bar';
 import { Screen } from '../components/Kit';
-import { GoogleButton, LightBrand, LightButton, LightDivider, LightError, LightField } from '../components/LightKit';
+import { GoogleSignIn } from '../components/GoogleSignIn';
+import { LightBrand, LightButton, LightError, LightField } from '../components/LightKit';
 import { light as c } from '../lib/theme';
 
 export default function Login({ onGoRegister, onForgot }: { onGoRegister: () => void; onForgot: (email: string) => void }) {
@@ -51,10 +52,7 @@ export default function Login({ onGoRegister, onForgot }: { onGoRegister: () => 
           </View>
 
           <LightButton title="Sign in" onPress={submit} loading={busy} disabled={!email || !password} style={{ marginTop: 28 }} />
-          <LightDivider />
-          {/* MISSING: see missing.md — there is no Google sign-in in the app or API yet. */}
-          <GoogleButton />
-
+          <GoogleSignIn onError={setError} disabled={busy} />
         </KeyboardAwareScrollView>
     </Screen>
   );

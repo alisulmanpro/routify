@@ -12,6 +12,8 @@ type RegisterInput = { fullName: string; email: string; password: string; confir
 type AuthContextValue = AuthState & {
   login: (email: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
+  /** Signs in (or creates the account) with the ID token Google gave the phone; the API checks it. */
+  loginWithGoogle: (idToken: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 };
@@ -80,6 +82,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ user: result.data.user, loading: false });
   }, []);
 
+  const loginWithGoogle = useCallback(async (idToken: string) => {
+    const result = await post<{ user: User; accessToken: string; refreshToken: string }>('/auth/google', { idToken });
+    await setTokens({ accessToken: result.data.accessToken, refreshToken: result.data.refreshToken });
+    void saveProfile(result.data.user);
+    setState({ user: result.data.user, loading: false });
+  }, []);
+
   const userId = state.user?.id;
   // Crash reports say which rider they belong to (id only), and stop once the rider signs out.
   useEffect(() => { setMonitoringUser(userId ?? null); }, [userId]);
@@ -92,7 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ user: null, loading: false });
   }, [userId]);
 
-  const value = useMemo(() => ({ ...state, login, register, logout, refreshProfile: loadProfile }), [state, login, register, logout, loadProfile]);
+  const value = useMemo(() => ({ ...state, login, register, loginWithGoogle, logout, refreshProfile: loadProfile }), [state, login, register, loginWithGoogle, logout, loadProfile]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
