@@ -12,6 +12,8 @@ export type PublicConfig = {
   routePreference: RoutePreference; minPasswordLength: number; platformName: string; supportEmail: string; privacyUrl: string; paymentInstructions: string; trialDays: number;
   /** Below this app version the app must be updated before it can be used; below latestAppVersion an update is suggested. */
   minAppVersion?: string; latestAppVersion?: string; storeUrls?: { android: string | null; ios: string | null };
+  /** True when the API accepts "Continue with Google" (its GOOGLE_CLIENT_IDS is set). Missing on an API from before it existed. */
+  googleSignIn?: boolean;
 };
 
 export type FailureReason = 'customer_unavailable' | 'customer_refused' | 'wrong_address' | 'phone_unreachable' | 'business_closed' | 'other';

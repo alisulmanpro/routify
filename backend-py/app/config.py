@@ -154,6 +154,7 @@ class Settings:
     PASSWORD_RESET_TTL_MINUTES: int
     SIGNUP_EMAIL_VERIFICATION: str
     SIGNUP_CODE_TTL_MINUTES: int
+    google_client_ids: tuple[str, ...]
     payment_stores: tuple[str, ...]
     ALLOW_MOCK_STORE: bool
     APPLE_BUNDLE_ID: str | None
@@ -176,6 +177,11 @@ class Settings:
     @property
     def is_test(self) -> bool:
         return self.NODE_ENV == "test"
+
+    @property
+    def google_signin_enabled(self) -> bool:
+        """"Continue with Google" works only when at least one Google OAuth client id (GOOGLE_CLIENT_IDS) is configured."""
+        return bool(self.google_client_ids)
 
     @property
     def signup_needs_code(self) -> bool:
@@ -301,6 +307,7 @@ def load_settings() -> Settings:
         PASSWORD_RESET_TTL_MINUTES=_int("PASSWORD_RESET_TTL_MINUTES", 15, lo=5, hi=60),
         SIGNUP_EMAIL_VERIFICATION=_enum("SIGNUP_EMAIL_VERIFICATION", SIGNUP_EMAIL_MODES, "auto"),
         SIGNUP_CODE_TTL_MINUTES=_int("SIGNUP_CODE_TTL_MINUTES", 15, lo=5, hi=60),
+        google_client_ids=tuple(s.strip() for s in (_str("GOOGLE_CLIENT_IDS") or "").split(",") if s.strip()),
         payment_stores=_stores(is_production),
         ALLOW_MOCK_STORE=_bool("ALLOW_MOCK_STORE") or False,
         APPLE_BUNDLE_ID=_str("APPLE_BUNDLE_ID"),

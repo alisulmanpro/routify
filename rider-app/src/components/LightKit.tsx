@@ -60,9 +60,8 @@ export function LightButton({ title, onPress, variant = 'solid', icon, loading, 
 // Rendered from design_pref/Vector.svg; the app has no SVG support.
 const GOOGLE_G = require('../../assets/brand/google-g.png');
 
-/** Disabled until Google sign-in exists. MISSING: see missing.md */
-export function GoogleButton({ style }: { style?: ViewStyle }) {
-  return <LightButton title="Continue with Google" variant="outline" icon={<Image source={GOOGLE_G} style={{ width: 20, height: 20 }} resizeMode="contain" accessibilityElementsHidden importantForAccessibility="no" />} onPress={() => {}} disabled style={style} />;
+export function GoogleButton({ onPress, loading, disabled, style }: { onPress: () => void; loading?: boolean; disabled?: boolean; style?: ViewStyle }) {
+  return <LightButton title="Continue with Google" variant="outline" icon={<Image source={GOOGLE_G} style={{ width: 20, height: 20 }} resizeMode="contain" accessibilityElementsHidden importantForAccessibility="no" />} onPress={onPress} loading={loading} disabled={disabled} style={style} />;
 }
 
 export function LightDivider({ text = 'or' }: { text?: string }) {

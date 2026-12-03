@@ -97,6 +97,8 @@ async def get_public_config() -> dict:
         "privacyUrl": s["platform"]["privacyUrl"],
         "paymentInstructions": s["platform"]["paymentInstructions"],
         "trialDays": s["trialDays"],
+        # Whether the API can verify "Continue with Google" (GOOGLE_CLIENT_IDS is set): the app hides the button otherwise.
+        "googleSignIn": env.google_signin_enabled,
         # Versions of the rider app (P2.8): below min the app asks to update before anything else; below latest it suggests it.
         "minAppVersion": env.MIN_APP_VERSION,
         "latestAppVersion": env.LATEST_APP_VERSION,
