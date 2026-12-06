@@ -13,8 +13,10 @@ test('the button shows on Android only when the server and this build both have 
   assert.equal(googleSignInAvailable('android', { webClientId: '' }, true), false);
 });
 
-test('iOS stays off until Sign in with Apple exists (App Review guideline 4.8)', () => {
-  assert.equal(googleSignInAvailable('ios', { webClientId: WEB, iosClientId: IOS }, true), false);
+test('iOS shows the button when it is allowed and the build has the iOS client id', () => {
+  assert.equal(googleSignInAvailable('ios', { webClientId: WEB, iosClientId: IOS }, true), true, 'on by default (GOOGLE_ON_IOS)');
+  assert.equal(googleSignInAvailable('ios', { webClientId: WEB, iosClientId: IOS }, true, false), false, 'switched off');
+  assert.equal(googleSignInAvailable('ios', { webClientId: WEB, iosClientId: IOS }, false, true), false, 'the API has it switched off');
   assert.equal(googleSignInAvailable('ios', { webClientId: WEB, iosClientId: IOS }, true, true), true);
   assert.equal(googleSignInAvailable('ios', { webClientId: WEB }, true, true), false, 'iOS also needs its own client id');
 });

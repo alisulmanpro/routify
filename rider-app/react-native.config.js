@@ -1,10 +1,6 @@
-// "Continue with Google" is Android-only for now (iOS needs Sign in with Apple first, App Store rule 4.8; see
-// src/lib/googleSignIn.ts). Keeping the Google package out of the iOS build also keeps Google's iOS SDK out of the app:
-// its pod (GoogleSignIn -> AppCheckCore) breaks "pod install" with static libraries.
-// When Google is enabled on iOS, delete the `ios: null` line and give the Podfile modular headers for
-// GoogleUtilities and RecaptchaInterop (expo-build-properties, ios.extraPods with modular_headers).
+// "Continue with Google" runs on Android and iOS (see src/lib/googleSignIn.ts). Google's iOS SDK pod
+// (GoogleSignIn -> AppCheckCore) needs modular headers for GoogleUtilities and RecaptchaInterop or "pod install" fails with
+// static libraries; app.json gives them through expo-build-properties (ios.extraPods).
 module.exports = {
-  dependencies: {
-    'react-native-nitro-google-signin': { platforms: { ios: null } },
-  },
+  dependencies: {},
 };
