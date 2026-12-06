@@ -16,7 +16,7 @@ function serverHasGoogle(): Promise<boolean> {
 
 /**
  * The "or" line and the "Continue with Google" button under the sign-in and sign-up forms. Shows nothing unless Google
- * sign-in can really work here: Android (iOS needs Sign in with Apple first), a build that has the Google client id, and an
+ * sign-in can really work here: Android or iOS (see GOOGLE_ON_IOS), a build that has the Google client id(s), and an
  * API that has it switched on. Problems are reported through `onError`.
  */
 export function GoogleSignIn({ onError, disabled }: { onError: (text: string) => void; disabled?: boolean }) {

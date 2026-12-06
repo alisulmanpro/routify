@@ -2,8 +2,8 @@
 // variables for cloud builds) so it is never committed.
 
 // "Continue with Google" on iOS needs the iOS client id's reversed form registered as a URL scheme, which the plugin below
-// does. Android needs no plugin. With no iOS client id (Google sign-in is Android-only for now, see src/lib/googleSignIn.ts)
-// the plugin is left out: it stops the build when its scheme is missing.
+// does. Android needs no plugin. With no iOS client id (EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID) the plugin is left out, because it
+// stops the build when its scheme is missing, and the iOS app then hides the Google button (src/lib/googleSignIn.ts).
 const IOS_SUFFIX = '.apps.googleusercontent.com';
 const iosClientId = (process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '').trim();
 const googleIosPlugin = iosClientId.endsWith(IOS_SUFFIX) && iosClientId.length > IOS_SUFFIX.length

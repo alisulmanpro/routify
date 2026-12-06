@@ -4,14 +4,19 @@
 export type GoogleClientIds = { webClientId?: string; iosClientId?: string };
 
 /**
- * Apple App Review guideline 4.8: an iOS app that offers Google sign-in has to offer Sign in with Apple too.
- * Keep this false until Sign in with Apple is built, so a store build for iOS never shows the Google button.
+ * Whether iOS builds may show "Continue with Google".
+ *
+ * RISK, App Store guideline 4.8: an iOS app that offers a third-party login like Google must also offer an equivalent
+ * privacy-focused login (in practice Sign in with Apple), or App Review may reject it. Turned on by the owner's decision
+ * (6 Dec 2026) before Sign in with Apple exists; the backend side of Apple sign-in is ready on the
+ * feat/sign-in-with-apple-backend branch if review asks for it. Set this back to false to hide Google on iOS again.
  */
-export const GOOGLE_ON_IOS = false;
+export const GOOGLE_ON_IOS = true;
 
 /**
  * Whether to show "Continue with Google": the API must have it switched on (GET /config says googleSignIn), this build must
- * carry the Google client id(s), and the platform must be allowed (Android now, iOS once Sign in with Apple exists).
+ * carry the Google client id(s), and the platform must be allowed (Android, and iOS while GOOGLE_ON_IOS is true; iOS also
+ * needs its own iOS client id).
  */
 export function googleSignInAvailable(os: string, ids: GoogleClientIds, serverEnabled: boolean | undefined, iosAllowed: boolean = GOOGLE_ON_IOS): boolean {
   if (serverEnabled !== true || !ids.webClientId) return false;
