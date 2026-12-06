@@ -56,6 +56,12 @@ class GoogleBody(Schema):
     idToken: Annotated[str, StringConstraints(strip_whitespace=True, min_length=20, max_length=4096)]
 
 
+class AppleBody(Schema):
+    idToken: Annotated[str, StringConstraints(strip_whitespace=True, min_length=20, max_length=4096)]
+    # Apple gives the app the rider's name only on the first sign-in; used when a new account is made.
+    fullName: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None
+
+
 class RefreshBody(Schema):
     refreshToken: Annotated[str, StringConstraints(min_length=20, max_length=200)] | None = None
     client: Literal["mobile", "web"] = "mobile"
@@ -181,6 +187,15 @@ async def google_sign_in(request: Request):
     await limit(request, auth_limiter)
     body = (await validate(request, body=GoogleBody))["body"]
     result, created = await auth.google_sign_in(token=body.idToken, ctx=ctx(request))
+    return _respond(result, "mobile", 201 if created else 200)
+
+
+@router.post("/apple")
+async def apple_sign_in(request: Request):
+    """Sign in with Apple from the iOS app: verifies Apple's identity token and returns the same session /auth/login does."""
+    await limit(request, auth_limiter)
+    body = (await validate(request, body=AppleBody))["body"]
+    result, created = await auth.apple_sign_in(token=body.idToken, full_name=body.fullName, ctx=ctx(request))
     return _respond(result, "mobile", 201 if created else 200)
 
 
