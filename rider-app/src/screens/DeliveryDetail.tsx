@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppTextInput } from '../components/AppTextInput';
 import { StatusBar } from 'expo-status-bar';
 import { KeyboardAwareScrollView, useRevealOnFocus } from '../components/KeyboardAware';
 import * as ImagePicker from 'expo-image-picker';
@@ -404,7 +405,7 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
 function NoteField({ value, onChangeText, placeholder, short }: { value: string; onChangeText: (v: string) => void; placeholder: string; short?: boolean }) {
   const reveal = useRevealOnFocus();
   return (
-    <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={c.placeholder}
+    <AppTextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={c.placeholder}
       multiline maxLength={1000} textAlignVertical="top" style={[s.note, short && { minHeight: 52 }]} onFocus={reveal} />
   );
 }

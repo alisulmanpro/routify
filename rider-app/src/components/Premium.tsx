@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-native';
+import { AppTextInput, type AppTextInputProps } from './AppTextInput';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRevealOnFocus } from './KeyboardAware';
 import { iosNoAutofill } from '../lib/inputs';
@@ -85,13 +86,13 @@ export function Pill({ text, tone = 'muted', icon, style }: { text: string; tone
   );
 }
 
-export function PInput({ icon, style, ...props }: TextInputProps & { icon?: IonName }) {
+export function PInput({ icon, style, ...props }: AppTextInputProps & { icon?: IonName }) {
   const reveal = useRevealOnFocus();
   return (
     <View style={[s.input, style as ViewStyle]}>
       {icon ? <Ionicons name={icon} size={18} color={c.primary} /> : null}
       {/* Password fields must reach the API exactly as typed: no auto-capitalised first letter, no autocorrect. */}
-      <TextInput placeholderTextColor={c.textMuted} style={s.inputText} {...iosNoAutofill(props.secureTextEntry)}
+      <AppTextInput placeholderTextColor={c.textMuted} style={s.inputText} {...iosNoAutofill(props.secureTextEntry)}
         {...(props.secureTextEntry ? { autoCapitalize: 'none' as const, autoCorrect: false, spellCheck: false } : null)} {...props}
         onFocus={(e) => { reveal(); props.onFocus?.(e); }} />
     </View>

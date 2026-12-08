@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { AppTextInput } from '../components/AppTextInput';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import Constants from 'expo-constants';
@@ -157,7 +158,7 @@ function Field({ placeholder, value, onChangeText, onSubmit, secure, autofill }:
 }) {
   const reveal = useRevealOnFocus();
   return (
-    <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={c.placeholder} style={s.field}
+    <AppTextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={c.placeholder} style={s.field}
       secureTextEntry={secure} autoCapitalize={secure ? 'none' : 'words'} autoCorrect={!secure} {...autofill}
       returnKeyType="done" onSubmitEditing={onSubmit} onFocus={reveal} />
   );

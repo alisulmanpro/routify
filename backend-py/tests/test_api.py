@@ -64,6 +64,11 @@ async def test_delivery_needs_only_parcel_id_and_address(client):
     no_address = await client.post("/api/v1/deliveries/manual", headers=auth, json={"trackingId": "T-3"})
     assert no_address.status_code == 400
 
+    # Client request (2026-12-08): no minimum length, a 1-character parcel ID is accepted.
+    short = await client.post("/api/v1/deliveries/manual", headers=auth, json={"trackingId": "7", "address": {"raw": "Somewhere real enough"}})
+    assert short.status_code == 201, short.text
+    assert short.json()["data"]["trackingId"] == "7"
+
 
 async def test_rider_cannot_see_another_riders_delivery_and_duplicates_rejected(client):
     _, auth1 = await rider(client, "org1@example.com")
