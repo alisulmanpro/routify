@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, Image, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Image, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { AppTextInput, type AppTextInputProps } from './AppTextInput';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRevealOnFocus } from './KeyboardAware';
 import { light as c, lightRadius as r } from '../lib/theme';
@@ -18,7 +19,7 @@ export function LightBrand({ name = 'Routify' }: { name?: string }) {
   );
 }
 
-export function LightField({ label, secureTextEntry, style, ...props }: TextInputProps & { label: string }) {
+export function LightField({ label, secureTextEntry, style, ...props }: AppTextInputProps & { label: string }) {
   const reveal = useRevealOnFocus();
   const [hidden, setHidden] = useState(true);
   const [focused, setFocused] = useState(false);
@@ -27,7 +28,7 @@ export function LightField({ label, secureTextEntry, style, ...props }: TextInpu
       <Text style={s.label}>{label}</Text>
       <View style={[s.field, focused && { borderColor: c.ink }]}>
         {/* Password fields must reach the API exactly as typed: no auto-capitalised first letter, no autocorrect. */}
-        <TextInput accessibilityLabel={label} placeholderTextColor={c.placeholder} style={s.fieldText}
+        <AppTextInput accessibilityLabel={label} placeholderTextColor={c.placeholder} style={s.fieldText}
           {...(secureTextEntry ? { secureTextEntry: hidden, autoCapitalize: 'none' as const, autoCorrect: false, spellCheck: false } : null)} {...props}
           onFocus={(e) => { setFocused(true); reveal(); props.onFocus?.(e); }}
           onBlur={(e) => { setFocused(false); props.onBlur?.(e); }} />

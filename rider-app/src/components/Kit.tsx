@@ -1,4 +1,5 @@
-import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { AppTextInput, type AppTextInputProps } from './AppTextInput';
 import { useRevealOnFocus } from './KeyboardAware';
 import { iosNoAutofill } from '../lib/inputs';
 import { useEffect, useState } from 'react';
@@ -32,12 +33,12 @@ export function Button({ title, onPress, variant = 'primary', disabled, loading 
   );
 }
 
-export function Field({ label, error, ...props }: { label: string; error?: string } & TextInputProps) {
+export function Field({ label, error, ...props }: { label: string; error?: string } & AppTextInputProps) {
   const reveal = useRevealOnFocus();
   return (
     <View style={{ marginBottom: spacing(4) }}>
       <Text style={s.label}>{label}</Text>
-      <TextInput accessibilityLabel={label} style={[s.input, error && s.inputError]} placeholderTextColor={colors.faint} {...iosNoAutofill(props.secureTextEntry)} {...props} onFocus={(e) => { reveal(); props.onFocus?.(e); }} />
+      <AppTextInput accessibilityLabel={label} style={[s.input, error && s.inputError]} placeholderTextColor={colors.faint} {...iosNoAutofill(props.secureTextEntry)} {...props} onFocus={(e) => { reveal(); props.onFocus?.(e); }} />
       {error ? <Text style={s.errorText}>{error}</Text> : null}
     </View>
   );

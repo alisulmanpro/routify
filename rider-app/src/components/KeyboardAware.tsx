@@ -1,5 +1,6 @@
 import { createContext, forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Keyboard, Platform, ScrollView, StyleSheet, TextInput, View, type KeyboardEvent, type TextInputProps, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from 'react-native';
+import { Keyboard, Platform, ScrollView, StyleSheet, TextInput, View, type KeyboardEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from 'react-native';
+import { AppTextInput, type AppTextInputProps } from './AppTextInput';
 import { iosNoAutofill } from '../lib/inputs';
 
 /**
@@ -24,9 +25,9 @@ const KeyboardAwareContext = createContext<() => void>(() => {});
 export const useRevealOnFocus = () => useContext(KeyboardAwareContext);
 
 /** A plain TextInput that keeps itself above the keyboard when it gains focus inside a KeyboardAwareScrollView. */
-export const RevealingTextInput = forwardRef<TextInput, TextInputProps>(function RevealingTextInput(props, ref) {
+export const RevealingTextInput = forwardRef<TextInput, AppTextInputProps>(function RevealingTextInput(props, ref) {
   const reveal = useRevealOnFocus();
-  return <TextInput ref={ref} {...iosNoAutofill(props.secureTextEntry)} {...props} onFocus={(e) => { reveal(); props.onFocus?.(e); }} />;
+  return <AppTextInput ref={ref} {...iosNoAutofill(props.secureTextEntry)} {...props} onFocus={(e) => { reveal(); props.onFocus?.(e); }} />;
 });
 
 export const KeyboardAwareScrollView = forwardRef<ScrollView, ScrollViewProps & { footer?: ReactNode }>(function KeyboardAwareScrollView(

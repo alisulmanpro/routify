@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, AppState, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppTextInput } from '../components/AppTextInput';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
@@ -236,7 +237,7 @@ function AreaPicker({ detected, point, current, saving, onConfirm }: {
       <Text style={[s.title, { marginTop: 0 }]}>Choose delivery area</Text>
       <View style={s.search}>
         <Ionicons name="search" size={20} color={c.textSecondary} />
-        <TextInput value={query} onChangeText={setQuery} placeholder="Search town, county or Eircode area" placeholderTextColor={c.placeholder}
+        <AppTextInput value={query} onChangeText={setQuery} placeholder="Search town, county or Eircode area" placeholderTextColor={c.placeholder}
           style={s.searchInput} autoCorrect={false} returnKeyType="search" />
         {searching ? <ActivityIndicator size="small" color={c.textSecondary} /> : query ? (
           <Pressable accessibilityRole="button" onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear"><Ionicons name="close-circle" size={20} color={c.placeholder} /></Pressable>

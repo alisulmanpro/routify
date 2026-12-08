@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppTextInput } from '../AppTextInput';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -127,7 +128,7 @@ function ConfirmBody({ eircode, date, near, existing, onAdded, onRescan, onViewS
 
           <Text style={s.label}>Parcel ID <Text style={{ color: c.placeholder, fontWeight: '400' }}>(optional)</Text></Text>
           <View style={s.field}>
-            <TextInput value={parcel} onChangeText={setParcel} placeholder="e.g. RTF-204871" placeholderTextColor={c.placeholder} style={s.input}
+            <AppTextInput value={parcel} onChangeText={setParcel} placeholder="e.g. RTF-204871" placeholderTextColor={c.placeholder} style={s.input}
               autoCapitalize="characters" autoCorrect={false} maxLength={80} returnKeyType="done" onSubmitEditing={() => { if (!busy) void add(); }} />
             <Pressable accessibilityRole="button" onPress={() => setBarcode(true)} hitSlop={8} accessibilityLabel="Scan the parcel barcode">
               <MaterialCommunityIcons name="barcode-scan" size={22} color={c.link} />

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppTextInput } from '../components/AppTextInput';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { KeyboardAwareScrollView, useRevealOnFocus } from '../components/KeyboardAware';
@@ -127,7 +128,7 @@ function NameField({ value, onChangeText, placeholder, onSubmit }: { value: stri
   return (
     <View style={s.field}>
       <Ionicons name="flag-outline" size={22} color={c.textSecondary} />
-      <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={c.placeholder} style={s.input}
+      <AppTextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={c.placeholder} style={s.input}
         maxLength={80} returnKeyType="next" onSubmitEditing={onSubmit} onFocus={reveal} />
     </View>
   );
