@@ -81,7 +81,6 @@ function ConfirmBody({ eircode, date, near, existing, onAdded, onRescan, onViewS
         : { icon: 'alert-circle-outline', text: error ? 'Not confirmed yet' : 'Location not found', fg: error ? c.textLabel : c.danger, bg: error ? c.soft : c.dangerBg };
 
   const add = async (duplicateOk = allowDuplicate) => {
-    if (parcel.trim() && parcel.trim().length < 3) { setError('Parcel IDs are at least 3 characters. Clear it if there is none.'); return; }
     setAdding(true);
     setError('');
     try {

@@ -25,7 +25,7 @@ Text = lambda hi: Annotated[str, StringConstraints(strip_whitespace=True, max_le
 # Customer name and phone are optional: a scanned label often only has the address and parcel ID.
 OptionalPhone = Literal[""] | Phone | None
 # The parcel ID is optional too: a stop can be just an address. "" means none.
-OptionalParcel = Literal[""] | Trimmed(3, 80) | None
+OptionalParcel = Literal[""] | Trimmed(1, 80) | None
 
 
 class Coordinates(Schema):

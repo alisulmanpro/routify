@@ -198,7 +198,6 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
     // Eircodes are sent as "D01 F5P2" however they were typed ("d01f5p2", "D01-F5P2").
     const raw = normalizeEircodes(address.trim());
     if (raw.length < 5) { setError('Enter the delivery address, a postcode, or drop a pin.'); return; }
-    if (parcel.trim() && parcel.trim().length < 3) { setError('Parcel IDs are at least 3 characters. Clear it if there is none.'); return; }
     setAdding(true);
     setError('');
     try {
