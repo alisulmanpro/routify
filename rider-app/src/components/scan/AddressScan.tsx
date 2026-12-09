@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { useScanTopInset } from './useScanTopInset';
+import { ActivityIndicator, Image, Linking, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput, type TorchMode } from 'react-native-vision-camera';
 import { PhotoRecognizer } from 'react-native-vision-camera-ocr-plus';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
@@ -37,6 +38,7 @@ type Props = {
  * chosen text goes to the address field, where the map search and its checks take over.
  */
 export default function AddressScan(props: Props) {
+  const topInset = useScanTopInset();
   const { kind, onTypeInstead, onClose, modeSwitch } = props;
   const device = useCameraDevice('back');
   const { hasPermission, canRequestPermission, requestPermission } = useCameraPermission();
@@ -126,7 +128,7 @@ export default function AddressScan(props: Props) {
           onStarted={onStarted} onStopped={onStopped} onError={onCameraError} resizeMode="cover" enableNativeTapToFocusGesture />
       )}
 
-      <View style={[s.top, { paddingTop: Platform.OS === 'ios' ? 54 : 18 }]}>
+      <View style={[s.top, { paddingTop: topInset }]}>
         <Text style={s.title}>{kind === 'address' ? 'Scan address' : 'Scan Eircode sheet'}</Text>
         {hasPermission && device?.hasTorch && !photo ? (
           <Pressable accessibilityRole="button" onPress={() => setTorch((t) => !t)} disabled={!started} hitSlop={8} style={[s.round, !started && { opacity: 0.5 }]} accessibilityLabel={torch ? 'Torch off' : 'Torch on'}>

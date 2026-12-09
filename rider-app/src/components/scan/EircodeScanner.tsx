@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useScanTopInset } from './useScanTopInset';
 import { ActivityIndicator, Linking, Modal, Platform, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
 import { Camera, useCameraDevice, useCameraPermission, useFrameOutput, type CameraDevice, type CameraOutput, type Frame, type TorchMode } from 'react-native-vision-camera';
 import { useTextRecognition, type TextRecognitionOptions } from 'react-native-vision-camera-ocr-plus';
@@ -100,8 +101,9 @@ function Scanner({ onAddress, ...props }: Omit<Props, 'visible'>) {
 
 /** Eircode | Address, under the top bar. */
 function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => void }) {
+  const topInset = useScanTopInset();
   return (
-    <View style={[s.switch, { top: Platform.OS === 'ios' ? 112 : 76 }]} accessibilityRole="tablist">
+    <View style={[s.switch, { top: topInset + 58 }]} accessibilityRole="tablist">
       {(['eircode', 'address'] as const).map((m) => (
         <Pressable key={m} onPress={() => onChange(m)} style={[s.switchItem, mode === m && s.switchOn]} accessibilityRole="tab" accessibilityState={{ selected: mode === m }}>
           <Text style={{ color: mode === m ? '#050B18' : '#fff', fontWeight: '800', fontSize: 14 }}>{m === 'eircode' ? 'Eircode' : 'Address'}</Text>
@@ -115,6 +117,7 @@ function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => 
 function ScannerBody({ onEircode, onTypeInstead, onClose, modeSwitch, onAddressMode }: Omit<Props, 'visible' | 'onAddress'> & {
   modeSwitch: React.ReactNode; onAddressMode?: () => void;
 }) {
+  const topInset = useScanTopInset();
   const device = useCameraDevice('back');
   const { hasPermission, canRequestPermission, requestPermission, status } = useCameraPermission();
   const [torch, setTorch] = useState(false);
@@ -223,7 +226,7 @@ function ScannerBody({ onEircode, onTypeInstead, onClose, modeSwitch, onAddressM
         </>
       ) : null}
 
-      <View style={[s.top, { paddingTop: Platform.OS === 'ios' ? 54 : 18 }]}>
+      <View style={[s.top, { paddingTop: topInset }]}>
         <Text style={s.title}>Scan Eircode</Text>
         {hasPermission && device?.hasTorch ? (
           <Pressable accessibilityRole="button" onPress={() => setTorch((t) => !t)} disabled={!started || !!locked} hitSlop={8} style={[s.round, (!started || !!locked) && { opacity: 0.5 }]} accessibilityLabel={torch ? 'Torch off' : 'Torch on'}>

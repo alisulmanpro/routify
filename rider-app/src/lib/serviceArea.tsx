@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Keyboard, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppTextInput } from '../components/AppTextInput';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
@@ -52,6 +52,17 @@ async function currentPoint(askPermission: boolean) {
  * Checks where the rider is on launch and every 6 hours. When they are in a different city
  * from their saved one, it asks before switching, because address lookups are scoped to it.
  */
+function useKeyboardHeight(active: boolean) {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (!active) return undefined;
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillChangeFrame' : 'keyboardDidShow', (e) => setHeight(e.endCoordinates.height));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setHeight(0));
+    return () => { show.remove(); hide.remove(); };
+  }, [active]);
+  return active ? height : 0;
+}
+
 export function ServiceAreaProvider({ children }: { children: ReactNode }) {
   const { user, refreshProfile } = useAuth();
   const [prompt, setPrompt] = useState<Prompt | null>(null);
@@ -59,6 +70,8 @@ export function ServiceAreaProvider({ children }: { children: ReactNode }) {
   // "Other area": the rider picks the area themselves (design_pref "Choose delivery area").
   const [choosing, setChoosing] = useState(false);
   const running = useRef(false);
+  // A Modal sits outside the screen's keyboard handling, so the keyboard used to cover the sheet while the rider searched.
+  const keyboardHeight = useKeyboardHeight(!!prompt);
   const userRef = useRef(user);
   useEffect(() => { userRef.current = user; }, [user]);
 
@@ -136,7 +149,7 @@ export function ServiceAreaProvider({ children }: { children: ReactNode }) {
       {children}
       {/* design_pref "Location sheet · B Map-led", then "Choose delivery area" for Other area */}
       <Modal visible={!!prompt} transparent animationType="fade" onRequestClose={() => (choosing ? setChoosing(false) : void decline())} statusBarTranslucent>
-        <View style={s.backdrop}>
+        <View style={[s.backdrop, { paddingBottom: keyboardHeight }]}>
           <Pressable accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={() => (choosing ? setChoosing(false) : void decline())} accessibilityLabel="Close" />
           {prompt && !choosing ? (
             <View style={s.sheet}>

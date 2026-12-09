@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Modal, Platform, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
+import { useScanTopInset } from './useScanTopInset';
+import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
 import { CameraView, useCameraPermissions, type BarcodeType } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { premium as c } from '../../lib/theme';
@@ -20,6 +21,7 @@ export default function BarcodeSheet({ visible, onClose, onResult }: { visible: 
 }
 
 function BarcodeBody({ onClose, onResult }: { onClose: () => void; onResult: (parcel: string) => void }) {
+  const topInset = useScanTopInset();
   const [permission, requestPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const candidate = useRef({ value: '', hits: 0 });
@@ -61,7 +63,7 @@ function BarcodeBody({ onClose, onResult }: { onClose: () => void; onResult: (pa
           <Text style={s.hint}>Point at the barcode or QR code</Text>
         </>
       ) : null}
-      <View style={[s.top, { paddingTop: Platform.OS === 'ios' ? 54 : 18 }]}>
+      <View style={[s.top, { paddingTop: topInset }]}>
         <Text style={s.title}>Scan parcel ID</Text>
         {!denied ? (
           <Pressable accessibilityRole="button" onPress={() => setTorch((t) => !t)} hitSlop={8} style={s.round} accessibilityLabel={torch ? 'Torch off' : 'Torch on'}>

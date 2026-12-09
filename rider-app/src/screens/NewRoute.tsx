@@ -16,6 +16,8 @@ import { useFocusEffect } from '../lib/useFocusEffect';
 import { light as c, lightRadius as lr } from '../lib/theme';
 import { useNav } from '../lib/nav';
 
+const ROUTE_NAME_SUGGESTIONS = ['Morning run', 'Afternoon run', 'Evening run', 'Express run', 'City centre', 'Return trip'];
+
 // Step 1 of Add route: pick the route's day (today, tomorrow or any later date) and name it. `initialDate` comes from
 // Home when the rider adds a route for the day they are looking at. A day can have several routes: a new route never
 // replaces another one.
@@ -84,20 +86,18 @@ export default function NewRoute({ initialDate }: { initialDate?: string }) {
 
         <Text style={[s.label, { marginTop: 28 }]}>ROUTE NAME</Text>
         <NameField value={name} onChangeText={setName} placeholder={fallback} onSubmit={next} />
-        <Text style={s.hint}>Optional, e.g. Ballsbridge run</Text>
-
-        <Text style={[s.label, { marginTop: 28 }]}>START POINT</Text>
-        <View style={s.row}>
-          <MaterialCommunityIcons name="crosshairs-gps" size={24} color={c.text} />
-          <Text style={s.rowText}>Current location</Text>
-          {/* MISSING: see missing.md — the start is always the GPS position when the route is planned. */}
-          <Pressable disabled accessibilityState={{ disabled: true }} hitSlop={8}>
-            <Text style={[s.link, { opacity: 0.4 }]}>Change</Text>
-          </Pressable>
+        <Text style={s.hint}>Optional. Tap a suggestion or type your own.</Text>
+        <View style={s.chips}>
+          {ROUTE_NAME_SUGGESTIONS.map((suggestion) => (
+            <Pressable key={suggestion} accessibilityRole="button" accessibilityLabel={`Use the name ${suggestion}`} accessibilityState={{ selected: name === suggestion }}
+              onPress={() => setName(suggestion)} style={({ pressed }) => [s.chip, name === suggestion && s.chipOn, pressed && { opacity: 0.85 }]}>
+              <Text style={[s.chipText, name === suggestion && { color: c.onInk }]}>{suggestion}</Text>
+            </Pressable>
+          ))}
         </View>
-        <View style={s.divider} />
+
         {/* MISSING: see missing.md — there is no way to copy stops from another route yet. */}
-        <Pressable disabled accessibilityState={{ disabled: true }} style={[s.row, { opacity: 0.4 }]}>
+        <Pressable disabled accessibilityState={{ disabled: true }} style={[s.row, { opacity: 0.4, marginTop: 24 }]}>
           <MaterialCommunityIcons name="content-copy" size={22} color={c.text} />
           <Text style={s.rowText}>Copy stops from a previous route</Text>
           <Ionicons name="chevron-forward" size={20} color={c.placeholder} />
@@ -150,6 +150,10 @@ const s = StyleSheet.create({
   field: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16, borderRadius: lr.field, backgroundColor: c.soft },
   input: { flex: 1, color: c.text, fontSize: 17, paddingVertical: 12 },
   hint: { color: c.textSecondary, fontSize: 14, marginTop: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: c.soft },
+  chipOn: { backgroundColor: c.ink },
+  chipText: { color: c.text, fontSize: 14, fontWeight: '500' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 },
   rowText: { flex: 1, color: c.text, fontSize: 17 },
   link: { color: c.link, fontSize: 17, fontWeight: '500' },

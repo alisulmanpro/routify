@@ -115,8 +115,8 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
           {step === 'details' ? (
             <>
               <View style={{ gap: 20 }}>
-                <LightField label="Full name" value={form.fullName} onChangeText={set('fullName')} placeholder="e.g. Seán Murphy" autoCapitalize="words" autoComplete="name" />
-                <LightField label="Email" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={form.email} onChangeText={set('email')} placeholder="you@example.ie"
+                <LightField label="Full name" value={form.fullName} onChangeText={set('fullName')} placeholder="Your full name" autoCapitalize="words" autoComplete="name" />
+                <LightField label="Email" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={form.email} onChangeText={set('email')} placeholder="name@example.com"
                   returnKeyType="go" onSubmitEditing={() => { if (form.fullName && form.email) void start(false); }} />
               </View>
               <LightButton title="Send code" onPress={() => start(false)} loading={busy} disabled={!form.fullName.trim() || !email} style={{ marginTop: 28 }} />
@@ -126,7 +126,7 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
 
           {step === 'code' ? (
             <>
-              <LightField label={`${CODE_LENGTH}-digit code`} keyboardType="number-pad" {...AUTOFILL.oneTimeCode} value={code} onChangeText={(v) => setCode(onlyCodeDigits(v))} placeholder="123456"
+              <LightField label={`${CODE_LENGTH}-digit code`} keyboardType="number-pad" {...AUTOFILL.oneTimeCode} value={code} onChangeText={(v) => setCode(onlyCodeDigits(v))} placeholder="Enter the 6-digit code"
                 returnKeyType="go" onSubmitEditing={() => { if (code.length === CODE_LENGTH) void verify(); }} />
               <LightButton title="Verify code" onPress={verify} loading={busy} disabled={code.length !== CODE_LENGTH} style={{ marginTop: 28 }} />
               <Pressable accessibilityRole="button" onPress={() => start(true)} disabled={busy || cooldown > 0} style={{ alignItems: 'center', paddingVertical: 16 }}>
@@ -142,8 +142,8 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
           {step === 'password' ? (
             <>
               <View style={{ gap: 20 }}>
-                <LightField label="Password" secureTextEntry {...AUTOFILL.newPassword} value={form.password} onChangeText={set('password')} placeholder={`At least ${minLength} characters`} />
-                <LightField label="Confirm password" secureTextEntry {...AUTOFILL.newPassword} value={form.confirmPassword} onChangeText={set('confirmPassword')} placeholder="Type it again"
+                <LightField label="Password" secureTextEntry {...AUTOFILL.newPassword} value={form.password} onChangeText={set('password')} placeholder={`Create a password (${minLength}+ characters)`} />
+                <LightField label="Confirm password" secureTextEntry {...AUTOFILL.newPassword} value={form.confirmPassword} onChangeText={set('confirmPassword')} placeholder="Re-enter your password"
                   returnKeyType="go" onSubmitEditing={() => { if (form.password && form.confirmPassword) void create(); }} />
               </View>
               <LightButton title="Create account" onPress={create} loading={busy} disabled={!form.password || !form.confirmPassword} style={{ marginTop: 28 }} />
