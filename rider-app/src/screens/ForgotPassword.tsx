@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from '../components/KeyboardAware';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../lib/auth';
 import { ApiRequestError, API_URL, get, post } from '../lib/api';
 import type { PublicConfig } from '../lib/types';
 import { Screen } from '../components/Kit';
-import { ErrorBanner, PButton, PInput, SectionLabel } from '../components/Premium';
+import { LightBrand, LightButton, LightError, LightField } from '../components/LightKit';
 import { AUTOFILL } from '../lib/inputs';
-import { premium as c, premiumRadius as r } from '../lib/theme';
+import { light as c } from '../lib/theme';
 
 type Step = 'email' | 'code' | 'password';
 const RESEND_SECONDS = 60;
@@ -66,59 +66,55 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
     password: ['Choose a new password', 'This signs you out on every other device.'],
   };
 
+  const order: Step[] = ['email', 'code', 'password'];
+  const goBack = () => { setError(''); if (step === 'email') onBack(); else setStep(step === 'password' ? 'code' : 'email'); };
+
   return (
     <Screen style={{ backgroundColor: c.background }}>
+        <StatusBar style="dark" />
         <KeyboardAwareScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
-          <Pressable accessibilityRole="button" onPress={step === 'email' ? onBack : () => { setError(''); setStep(step === 'password' ? 'code' : 'email'); }} hitSlop={10} style={s.back}>
+          <LightBrand />
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBack} hitSlop={10} style={s.back}>
             <Text style={s.backText}>‹  Back</Text>
           </Pressable>
-
-          <View style={s.icon}>
-            <MaterialCommunityIcons name={step === 'email' ? 'lock-question' : step === 'code' ? 'email-check-outline' : 'lock-reset'} size={30} color={c.primary} />
-          </View>
           <Text style={s.title}>{titles[step][0]}</Text>
           <Text style={s.subtitle}>{titles[step][1]}</Text>
-          <Steps step={step} />
+          <View style={s.steps} accessibilityLabel={`Step ${order.indexOf(step) + 1} of ${order.length}`}>
+            {order.map((name, i) => <View key={name} style={[s.stepBar, i <= order.indexOf(step) && { backgroundColor: c.ink }]} />)}
+          </View>
 
-          <ErrorBanner text={error} />
+          <LightError text={error} />
 
           {step === 'email' ? (
             <>
-              <SectionLabel>Email</SectionLabel>
-              <PInput icon="mail-outline" {...AUTOFILL.email} autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail}
-                placeholder="you@example.com" returnKeyType="send" onSubmitEditing={() => { if (email.trim()) void sendCode(); }} />
-              <PButton title="Send code" icon="send-outline" onPress={sendCode} loading={busy} disabled={!email.trim()} chevron style={{ marginTop: 22 }} />
+              <LightField label="Email" {...AUTOFILL.email} autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail}
+                placeholder="you@example.ie" returnKeyType="send" onSubmitEditing={() => { if (email.trim()) void sendCode(); }} />
+              <LightButton title="Send code" onPress={sendCode} loading={busy} disabled={!email.trim()} style={{ marginTop: 28 }} />
             </>
           ) : null}
 
           {step === 'code' ? (
             <>
-              <SectionLabel>6-digit code</SectionLabel>
-              <PInput icon="keypad-outline" keyboardType="number-pad" maxLength={6} {...AUTOFILL.oneTimeCode}
+              <LightField label="6-digit code" keyboardType="number-pad" maxLength={6} {...AUTOFILL.oneTimeCode}
                 value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ''))} placeholder="123456"
                 returnKeyType="go" onSubmitEditing={() => { if (code.length === 6) void verifyCode(); }} />
-              <PButton title="Verify code" icon="checkmark-circle-outline" onPress={verifyCode} loading={busy} disabled={code.length !== 6} chevron style={{ marginTop: 22 }} />
+              <LightButton title="Verify code" onPress={verifyCode} loading={busy} disabled={code.length !== 6} style={{ marginTop: 28 }} />
               <Pressable accessibilityRole="button" onPress={sendCode} disabled={busy || cooldown > 0} style={{ alignItems: 'center', paddingVertical: 16 }}>
-                <Text style={{ color: c.textSecondary, fontSize: 13 }}>
-                  Didn&apos;t get it? <Text style={{ color: cooldown ? c.textMuted : c.primary, fontWeight: '800' }}>{cooldown ? `Resend in ${cooldown}s` : 'Send a new code'}</Text>
+                <Text style={{ color: c.textSecondary, fontSize: 14 }}>
+                  Didn&apos;t get it? <Text style={{ color: cooldown ? c.placeholder : c.link, fontWeight: '600' }}>{cooldown ? `Resend in ${cooldown}s` : 'Send a new code'}</Text>
                 </Text>
               </Pressable>
-              {__DEV__ ? <Text style={s.devHint}>Development: with EMAIL_PROVIDER=console the code is printed in the API server&apos;s terminal.</Text> : null}
+              <Text style={s.hint}>Check your spam folder if it does not arrive within a minute.</Text>
+              {__DEV__ ? <Text style={s.hint}>Development: with EMAIL_PROVIDER=console the code is printed in the API server&apos;s terminal.</Text> : null}
             </>
           ) : null}
 
           {step === 'password' ? (
-            <View style={{ gap: 14 }}>
-              <View>
-                <SectionLabel>{`New password (min ${minLength} characters)`}</SectionLabel>
-                <PInput icon="lock-closed-outline" {...AUTOFILL.newPassword} secureTextEntry value={password} onChangeText={setPassword} placeholder="••••••••" />
-              </View>
-              <View>
-                <SectionLabel>Confirm new password</SectionLabel>
-                <PInput icon="shield-checkmark-outline" {...AUTOFILL.newPassword} secureTextEntry value={confirm} onChangeText={setConfirm} placeholder="••••••••"
-                  returnKeyType="go" onSubmitEditing={() => { if (password && confirm) void resetPassword(); }} />
-              </View>
-              <PButton title="Reset password & sign in" icon="log-in-outline" onPress={resetPassword} loading={busy} disabled={!password || !confirm} chevron style={{ marginTop: 8 }} />
+            <View style={{ gap: 20 }}>
+              <LightField label={`New password (min ${minLength} characters)`} {...AUTOFILL.newPassword} secureTextEntry value={password} onChangeText={setPassword} placeholder="Enter a new password" />
+              <LightField label="Confirm new password" {...AUTOFILL.newPassword} secureTextEntry value={confirm} onChangeText={setConfirm} placeholder="Enter it again"
+                returnKeyType="go" onSubmitEditing={() => { if (password && confirm) void resetPassword(); }} />
+              <LightButton title="Reset password & sign in" onPress={resetPassword} loading={busy} disabled={!password || !confirm} style={{ marginTop: 8 }} />
             </View>
           ) : null}
         </KeyboardAwareScrollView>
@@ -126,24 +122,13 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
   );
 }
 
-function Steps({ step }: { step: Step }) {
-  const order: Step[] = ['email', 'code', 'password'];
-  const at = order.indexOf(step);
-  return (
-    <View style={s.steps}>
-      {order.map((name, i) => <View key={name} style={[s.stepBar, i <= at && { backgroundColor: c.primary }]} />)}
-    </View>
-  );
-}
-
 const s = StyleSheet.create({
-  page: { flexGrow: 1, justifyContent: 'center', padding: 24 },
-  back: { position: 'absolute', top: 16, left: 24, backgroundColor: c.surfaceSoft, paddingHorizontal: 12, paddingVertical: 8, borderRadius: r.pill },
-  backText: { color: c.text, fontWeight: '800', fontSize: 13 },
-  icon: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,170,50,0.14)', marginBottom: 18 },
-  title: { color: c.text, fontSize: 24, fontWeight: '800', marginBottom: 6 },
-  subtitle: { color: c.textSecondary, fontSize: 14, lineHeight: 20 },
-  steps: { flexDirection: 'row', gap: 6, marginTop: 18, marginBottom: 22 },
-  stepBar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: c.border },
-  devHint: { color: c.textMuted, fontSize: 11, textAlign: 'center', lineHeight: 16 },
+  page: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 64, paddingBottom: 16 },
+  back: { alignSelf: 'flex-start', marginTop: 28, backgroundColor: c.soft, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999 },
+  backText: { color: c.text, fontWeight: '700', fontSize: 13 },
+  title: { color: c.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.6, marginTop: 28, marginBottom: 8 },
+  subtitle: { color: c.textSecondary, fontSize: 16, lineHeight: 22, marginBottom: 20 },
+  steps: { flexDirection: 'row', gap: 6, marginBottom: 24 },
+  stepBar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: c.track },
+  hint: { color: c.placeholder, fontSize: 12, textAlign: 'center', lineHeight: 17, marginTop: 4 },
 });
