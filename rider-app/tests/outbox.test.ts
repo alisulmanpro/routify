@@ -179,13 +179,13 @@ test('healthy storage: nothing is reported and storageProblem stays false', asyn
   assert.equal(reports, 0);
 });
 
-test('refused batch: named stops come from index or from a validation path; none named means all are refused', () => {
+test('refused batch: named stops come from index or from a validation path; none named gives an empty set', () => {
   assert.deepEqual([...refusedIndexes([{ index: 1, code: 'DUPLICATE' }], 3)], [1]);
   assert.deepEqual([...refusedIndexes([{ location: 'body', path: 'items.2.address.raw', message: 'Too short' }], 3)], [2]);
-  // The bug behind stops stuck on "Waiting for the stops before it": details without any index.
-  assert.deepEqual([...refusedIndexes([{ location: 'body', path: 'items', message: 'Each clientId may appear only once' }], 2)], [0, 1]);
-  assert.deepEqual([...refusedIndexes(undefined, 2)], [0, 1]);
-  assert.deepEqual([...refusedIndexes([{ index: 9 }], 2)], [0, 1]);
+  // None named (or out of range): empty, so the app sends the stops one by one instead of failing the whole batch.
+  assert.deepEqual([...refusedIndexes([{ location: 'body', path: 'items', message: 'Each clientId may appear only once' }], 2)], []);
+  assert.deepEqual([...refusedIndexes(undefined, 2)], []);
+  assert.deepEqual([...refusedIndexes([{ index: 9 }], 2)], []);
 });
 
 test('a rejection names the refused field when the server gives one', () => {

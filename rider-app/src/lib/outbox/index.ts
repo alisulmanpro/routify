@@ -61,9 +61,24 @@ async function sendCreates(items: OutboxItem[]): Promise<SendOutcome[]> {
   } catch (err) {
     const outcome = classify(err);
     if (outcome.status !== 'rejected' || !(err instanceof ApiRequestError)) return items.map(() => outcome);
-    // The server names the refused stops (details[].index); the others in the request were not saved either (one
-    // transaction) and go again on the next run.
     const refused = refusedIndexes(err.details, items.length);
+    if (!refused.size) {
+      // The server did not say which stop it refused. A single stop is the refused one; for several, each goes alone
+      // (same clientId, so nothing is added twice): the good ones are saved and only the bad one needs the rider.
+      if (items.length === 1) return [outcome];
+      const outcomes: SendOutcome[] = [];
+      for (const item of items) {
+        const [one] = await sendCreates([item]);
+        outcomes.push(one);
+        if (one.status === 'retry') { // no connection or a server error: stop here, the rest go on the next run
+          while (outcomes.length < items.length) outcomes.push(one);
+          break;
+        }
+      }
+      return outcomes;
+    }
+    // The server named the refused stops; the others in the request were not saved either (one transaction) and go
+    // again on the next run.
     return items.map((_, i) => (refused.has(i) ? outcome : { status: 'retry', error: 'Waiting for the stops before it' }));
   }
 }
