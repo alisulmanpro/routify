@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FallbackStore, MemoryStore, Outbox, backoffMs, refusedIndexes, type OutboxItem, type SendOutcome } from '../src/lib/outbox/core';
+import { FallbackStore, MemoryStore, Outbox, backoffMs, describeRejection, refusedIndexes, type OutboxItem, type SendOutcome } from '../src/lib/outbox/core';
 
 let seq = 0;
 const ids = () => { seq += 1; return { id: `item-${seq}`, key: `key-${seq}` }; };
@@ -186,4 +186,12 @@ test('refused batch: named stops come from index or from a validation path; none
   assert.deepEqual([...refusedIndexes([{ location: 'body', path: 'items', message: 'Each clientId may appear only once' }], 2)], [0, 1]);
   assert.deepEqual([...refusedIndexes(undefined, 2)], [0, 1]);
   assert.deepEqual([...refusedIndexes([{ index: 9 }], 2)], [0, 1]);
+});
+
+test('a rejection names the refused field when the server gives one', () => {
+  assert.equal(describeRejection('Validation failed', [{ location: 'body', path: 'items.1.location.latitude', message: 'Input should be a valid number' }]),
+    'Validation failed (location.latitude: Input should be a valid number)');
+  assert.equal(describeRejection('Validation failed', [{ path: 'items', message: 'Required' }]), 'Validation failed (items: Required)');
+  assert.equal(describeRejection('Validation failed', undefined), 'Validation failed');
+  assert.equal(describeRejection('Conflict', [{ index: 0, code: 'DUPLICATE' }]), 'Conflict');
 });

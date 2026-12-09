@@ -8,7 +8,7 @@ import { rememberStopEvent } from '../queries';
 import { applyLocalEvent, toDelivery, type V2BatchStop, type V2EventResult } from '../v2';
 import type { NewStop, StopEvent } from '../v2api';
 import type { Delivery, Route } from '../types';
-import { FallbackStore, Outbox, refusedIndexes, type OutboxItem, type OutboxSummary, type SendOutcome } from './core';
+import { FallbackStore, Outbox, describeRejection, refusedIndexes, type OutboxItem, type OutboxSummary, type SendOutcome } from './core';
 import { sqliteStore } from './sqliteStore';
 
 const SYNC_EVERY_MS = 30_000;
@@ -21,7 +21,7 @@ function classify(err: unknown): SendOutcome {
     if (err.status >= 500 || err.status === 429 || err.status === 401 || err.code === 'IDEMPOTENCY_IN_PROGRESS') {
       return { status: 'retry', error: err.message };
     }
-    return { status: 'rejected', error: err.message, code: err.code };
+    return { status: 'rejected', error: describeRejection(err.message, err.details), code: err.code };
   }
   return { status: 'retry', error: err instanceof Error ? err.message : 'Could not send' };
 }

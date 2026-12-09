@@ -72,6 +72,20 @@ export function refusedIndexes(details: unknown, count: number): Set<number> {
   return valid.size ? valid : new Set(Array.from({ length: count }, (_, i) => i));
 }
 
+/**
+ * The server's message plus what it says is wrong, e.g. "Validation failed (address.raw: Too short)". The server's
+ * validation answer is just "Validation failed" with the fields in `details`; without this the rider (and support)
+ * cannot tell which field of which stop was refused.
+ */
+export function describeRejection(message: string, details: unknown): string {
+  if (!Array.isArray(details)) return message;
+  const parts = (details as { path?: unknown; message?: unknown }[])
+    .filter((d) => typeof d?.message === 'string' && d.message)
+    .slice(0, 2)
+    .map((d) => (typeof d.path === 'string' && d.path ? `${d.path.replace(/^items\.\d+\.?/, '')}: ${d.message}` : String(d.message)).replace(/^: /, ''));
+  return parts.length ? `${message} (${parts.join('; ')})` : message;
+}
+
 export const MAX_CREATE_BATCH = 500;
 const MAX_BACKOFF_MS = 5 * 60_000;
 /** 2 s, 4 s, 8 s … up to 5 min between tries while the network is down. */
