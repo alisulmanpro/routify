@@ -8,7 +8,7 @@ import { rememberStopEvent } from '../queries';
 import { applyLocalEvent, toDelivery, type V2BatchStop, type V2EventResult } from '../v2';
 import type { NewStop, StopEvent } from '../v2api';
 import type { Delivery, Route } from '../types';
-import { FallbackStore, Outbox, type OutboxItem, type OutboxSummary, type SendOutcome } from './core';
+import { FallbackStore, Outbox, refusedIndexes, type OutboxItem, type OutboxSummary, type SendOutcome } from './core';
 import { sqliteStore } from './sqliteStore';
 
 const SYNC_EVERY_MS = 30_000;
@@ -63,7 +63,7 @@ async function sendCreates(items: OutboxItem[]): Promise<SendOutcome[]> {
     if (outcome.status !== 'rejected' || !(err instanceof ApiRequestError)) return items.map(() => outcome);
     // The server names the refused stops (details[].index); the others in the request were not saved either (one
     // transaction) and go again on the next run.
-    const refused = new Set((err.details as { index?: number }[] | undefined)?.map((d) => d.index) ?? items.map((_, i) => i));
+    const refused = refusedIndexes(err.details, items.length);
     return items.map((_, i) => (refused.has(i) ? outcome : { status: 'retry', error: 'Waiting for the stops before it' }));
   }
 }

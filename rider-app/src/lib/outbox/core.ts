@@ -51,6 +51,27 @@ export type SendOutcome =
 /** Sends a run of items: one, or up to 500 consecutive new stops in one request. One outcome per item, same order. */
 export type Sender = (items: OutboxItem[]) => Promise<SendOutcome[]>;
 
+/**
+ * Which stops of a refused batch (4xx) the server named. Duplicate and same-Eircode errors give `details[].index`;
+ * validation errors only give a path such as "items.3.address.raw", so the index is read from it. When no stop can be
+ * named, every stop in the batch counts as refused: otherwise they would all be sent again forever ("Waiting for the
+ * stops before it") and never reach the needs-attention list where the rider sees the reason.
+ */
+export function refusedIndexes(details: unknown, count: number): Set<number> {
+  const out = new Set<number>();
+  if (Array.isArray(details)) {
+    for (const d of details as { index?: unknown; path?: unknown }[]) {
+      if (typeof d?.index === 'number') out.add(d.index);
+      else if (typeof d?.path === 'string') {
+        const m = /^items\.(\d+)(\.|$)/.exec(d.path);
+        if (m) out.add(Number(m[1]));
+      }
+    }
+  }
+  const valid = new Set([...out].filter((i) => Number.isInteger(i) && i >= 0 && i < count));
+  return valid.size ? valid : new Set(Array.from({ length: count }, (_, i) => i));
+}
+
 export const MAX_CREATE_BATCH = 500;
 const MAX_BACKOFF_MS = 5 * 60_000;
 /** 2 s, 4 s, 8 s … up to 5 min between tries while the network is down. */

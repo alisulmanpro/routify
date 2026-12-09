@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FallbackStore, MemoryStore, Outbox, backoffMs, type OutboxItem, type SendOutcome } from '../src/lib/outbox/core';
+import { FallbackStore, MemoryStore, Outbox, backoffMs, refusedIndexes, type OutboxItem, type SendOutcome } from '../src/lib/outbox/core';
 
 let seq = 0;
 const ids = () => { seq += 1; return { id: `item-${seq}`, key: `key-${seq}` }; };
@@ -177,4 +177,13 @@ test('healthy storage: nothing is reported and storageProblem stays false', asyn
   assert.equal(primary.rows.size, 1, 'written to the real storage');
   assert.equal((await outbox.summary()).storageProblem, false);
   assert.equal(reports, 0);
+});
+
+test('refused batch: named stops come from index or from a validation path; none named means all are refused', () => {
+  assert.deepEqual([...refusedIndexes([{ index: 1, code: 'DUPLICATE' }], 3)], [1]);
+  assert.deepEqual([...refusedIndexes([{ location: 'body', path: 'items.2.address.raw', message: 'Too short' }], 3)], [2]);
+  // The bug behind stops stuck on "Waiting for the stops before it": details without any index.
+  assert.deepEqual([...refusedIndexes([{ location: 'body', path: 'items', message: 'Each clientId may appear only once' }], 2)], [0, 1]);
+  assert.deepEqual([...refusedIndexes(undefined, 2)], [0, 1]);
+  assert.deepEqual([...refusedIndexes([{ index: 9 }], 2)], [0, 1]);
 });
