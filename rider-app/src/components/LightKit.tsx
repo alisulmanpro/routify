@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Image, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { AppTextInput, type AppTextInputProps } from './AppTextInput';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useRevealOnFocus } from './KeyboardAware';
 import { light as c, lightRadius as r } from '../lib/theme';
 
@@ -10,10 +10,7 @@ import { light as c, lightRadius as r } from '../lib/theme';
 export function LightBrand({ name = 'Routify' }: { name?: string }) {
   return (
     <View style={s.brand}>
-      <View style={s.mark}>
-        <MaterialCommunityIcons name="vector-curve" size={20} color={c.onInk} />
-        <View style={s.markDot} />
-      </View>
+      <Image source={require('../../assets/brand/routify-mark.png')} style={s.mark} resizeMode="contain" accessibilityLabel="Routify" />
       <Text style={s.brandName}>{name}</Text>
     </View>
   );
@@ -117,8 +114,7 @@ export function LightError({ text }: { text: string }) {
 
 const s = StyleSheet.create({
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  mark: { width: 32, height: 32, borderRadius: r.mark, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
-  markDot: { position: 'absolute', top: 6, right: 6, width: 6, height: 6, borderRadius: 3, backgroundColor: c.accentDot },
+  mark: { width: 40, height: 37 },
   brandName: { color: c.text, fontSize: 18, fontWeight: '700' },
 
   label: { color: c.textLabel, fontSize: 14, fontWeight: '500', marginBottom: 8 },

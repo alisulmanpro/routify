@@ -88,7 +88,7 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
           {step === 'email' ? (
             <>
               <LightField label="Email" {...AUTOFILL.email} autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail}
-                placeholder="you@example.ie" returnKeyType="send" onSubmitEditing={() => { if (email.trim()) void sendCode(); }} />
+                placeholder="name@example.com" returnKeyType="send" onSubmitEditing={() => { if (email.trim()) void sendCode(); }} />
               <LightButton title="Send code" onPress={sendCode} loading={busy} disabled={!email.trim()} style={{ marginTop: 28 }} />
             </>
           ) : null}
@@ -96,7 +96,7 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
           {step === 'code' ? (
             <>
               <LightField label="6-digit code" keyboardType="number-pad" maxLength={6} {...AUTOFILL.oneTimeCode}
-                value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ''))} placeholder="123456"
+                value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ''))} placeholder="Enter the 6-digit code"
                 returnKeyType="go" onSubmitEditing={() => { if (code.length === 6) void verifyCode(); }} />
               <LightButton title="Verify code" onPress={verifyCode} loading={busy} disabled={code.length !== 6} style={{ marginTop: 28 }} />
               <Pressable accessibilityRole="button" onPress={sendCode} disabled={busy || cooldown > 0} style={{ alignItems: 'center', paddingVertical: 16 }}>

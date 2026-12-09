@@ -32,7 +32,7 @@
     "android": {
       "package": "com.azaan890.routify",
       "adaptiveIcon": {
-        "backgroundColor": "#0A0D3A",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

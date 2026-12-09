@@ -42,7 +42,7 @@ export default function Login({ onGoRegister, onForgot }: { onGoRegister: () => 
 
           <LightError text={error} />
           <View style={{ gap: 20 }}>
-            <LightField label="Email" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} placeholder="you@example.ie" />
+            <LightField label="Email" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} placeholder="name@example.com" />
             <View>
               <LightField label="Password" secureTextEntry autoComplete="password" value={password} onChangeText={setPassword} placeholder="Enter your password" returnKeyType="go" onSubmitEditing={() => { if (email && password) void submit(); }} />
               <Pressable accessibilityRole="button" onPress={() => onForgot(email.trim())} hitSlop={8} style={{ alignSelf: 'flex-end', marginTop: 16 }}>
