@@ -52,10 +52,9 @@ export type SendOutcome =
 export type Sender = (items: OutboxItem[]) => Promise<SendOutcome[]>;
 
 /**
- * Which stops of a refused batch (4xx) the server named. Duplicate and same-Eircode errors give `details[].index`;
- * validation errors only give a path such as "items.3.address.raw", so the index is read from it. When no stop can be
- * named, every stop in the batch counts as refused: otherwise they would all be sent again forever ("Waiting for the
- * stops before it") and never reach the needs-attention list where the rider sees the reason.
+ * Which stops of a refused batch (4xx) the server named: `details[].index` (duplicates, same Eircode) or, for
+ * validation errors, the number in a path such as "items.3.address.raw". Empty when it named none: the caller then
+ * sends the stops one by one, so one bad stop cannot hold back (or fail) the good ones in its batch.
  */
 export function refusedIndexes(details: unknown, count: number): Set<number> {
   const out = new Set<number>();
@@ -68,8 +67,21 @@ export function refusedIndexes(details: unknown, count: number): Set<number> {
       }
     }
   }
-  const valid = new Set([...out].filter((i) => Number.isInteger(i) && i >= 0 && i < count));
-  return valid.size ? valid : new Set(Array.from({ length: count }, (_, i) => i));
+  return new Set([...out].filter((i) => Number.isInteger(i) && i >= 0 && i < count));
+}
+
+/**
+ * The server's message plus what it says is wrong, e.g. "Validation failed (address.raw: Too short)". The server's
+ * validation answer is just "Validation failed" with the fields in `details`; without this the rider (and support)
+ * cannot tell which field of which stop was refused.
+ */
+export function describeRejection(message: string, details: unknown): string {
+  if (!Array.isArray(details)) return message;
+  const parts = (details as { path?: unknown; message?: unknown }[])
+    .filter((d) => typeof d?.message === 'string' && d.message)
+    .slice(0, 2)
+    .map((d) => (typeof d.path === 'string' && d.path ? `${d.path.replace(/^items\.\d+\.?/, '')}: ${d.message}` : String(d.message)).replace(/^: /, ''));
+  return parts.length ? `${message} (${parts.join('; ')})` : message;
 }
 
 export const MAX_CREATE_BATCH = 500;
