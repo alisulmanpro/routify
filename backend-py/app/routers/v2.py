@@ -14,7 +14,7 @@ from ..http import respond, today_key
 from ..middleware import geocode_daily_limiter, geocode_limiter, limit, limit_rider, suggest_daily_limiter, suggest_limiter, upload_limiter
 from ..services import geocoding_service as geocoding
 from ..services import idempotency_service as idempotency
-from ..services import jobs
+from ..services import jobs, route_service
 from ..services import v2_service as v2
 from ..services.route_service import service_area_for
 from ..uploads import PHOTO, receive
@@ -213,6 +213,37 @@ async def places_details(request: Request):
 class OptimizeBody(Schema):
     # Where the rider is now: the open stops are ordered from here (default: the route's start).
     origin: Coordinates | None = None
+
+
+class RenameBody(Schema):
+    name: Text(80)
+
+
+class OrderBody(Schema):
+    deliveryIds: Annotated[list[ObjectId], Field(min_length=1, max_length=500)]
+
+
+@router.patch("/routes/{id}")
+async def rename_route(request: Request):
+    """Renames a route that is not finished."""
+    actor = await authenticate(request, "rider")
+    valid = await validate(request, params=IdParams, body=RenameBody)
+    return respond(await route_service.rename_route(actor, valid["params"].id, valid["body"].name))
+
+
+@router.delete("/routes/{id}")
+async def delete_route(request: Request):
+    """Deletes a planned route. Its stops stay as pending deliveries."""
+    actor = await authenticate(request, "rider")
+    return respond(await route_service.delete_route(actor, (await validate(request, params=IdParams))["params"].id))
+
+
+@router.put("/routes/{id}/order")
+async def reorder_route(request: Request):
+    """The rider's own order of the route's open stops (exactly those stops, each once)."""
+    actor = await authenticate(request, "rider")
+    valid = await validate(request, params=IdParams, body=OrderBody)
+    return respond(await route_service.reorder_stops(actor, valid["params"].id, valid["body"].deliveryIds))
 
 
 @router.post("/routes/{id}/optimize")

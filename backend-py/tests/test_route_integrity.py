@@ -194,3 +194,30 @@ async def test_out_of_order_delivery_is_refused_with_the_first_open_stop(client)
     blocked = await client.post(f"/api/v1/deliveries/{last['id']}/deliver", headers=auth, json={})
     assert blocked.status_code == 409 and blocked.json()["error"]["code"] == "EARLIER_STOPS_REMAIN"
     assert blocked.json()["error"]["details"] == [{"trackingId": route["stops"][0]["delivery"]["trackingId"], "stopOrder": 1}]
+
+
+async def test_rider_can_rename_reorder_and_delete_a_planned_route(client):
+    _, auth = await rider(client, "integrity-manage@example.com")
+    ids = await stops(client, auth, "MNG", 4)
+    route = await client.post("/api/v1/routes/build", headers=auth, json={"deliveryIds": ids})
+    route_id = route.json()["data"]["id"]
+
+    renamed = await client.patch(f"/api/v2/routes/{route_id}", headers=auth, json={"name": "Evening run"})
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["data"]["name"] == "Evening run"
+
+    wanted = list(reversed(ids))
+    reordered = await client.put(f"/api/v2/routes/{route_id}/order", headers=auth, json={"deliveryIds": wanted})
+    assert reordered.status_code == 200, reordered.text
+    assert [s["delivery"]["id"] for s in reordered.json()["data"]["stops"]] == wanted
+    await orders_agree(route_id)
+
+    # Not exactly the open stops: refused, order unchanged.
+    assert (await client.put(f"/api/v2/routes/{route_id}/order", headers=auth, json={"deliveryIds": wanted[:2]})).status_code == 409
+    await orders_agree(route_id)
+
+    deleted = await client.delete(f"/api/v2/routes/{route_id}", headers=auth)
+    assert deleted.status_code == 200, deleted.text
+    assert not await db.route.find_unique(where={"id": route_id})
+    assert all(d.routeId is None and d.status == "pending" for d in await db.delivery.find_many(where={"id": {"in": ids}}))
+    assert (await client.delete(f"/api/v2/routes/{route_id}", headers=auth)).status_code == 404
