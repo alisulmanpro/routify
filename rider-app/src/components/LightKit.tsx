@@ -10,7 +10,7 @@ import { light as c, lightRadius as r } from '../lib/theme';
 export function LightBrand({ name = 'Routify' }: { name?: string }) {
   return (
     <View style={s.brand}>
-      <Image source={require('../../assets/brand/routify-mark.png')} style={s.mark} resizeMode="contain" accessibilityLabel="Routify" />
+      <Image source={require('../../assets/splash-mark.png')} style={s.mark} resizeMode="contain" accessibilityLabel="Routify" />
       <Text style={s.brandName}>{name}</Text>
     </View>
   );
@@ -114,7 +114,7 @@ export function LightError({ text }: { text: string }) {
 
 const s = StyleSheet.create({
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  mark: { width: 40, height: 37 },
+  mark: { width: 40, height: 40 },
   brandName: { color: c.text, fontSize: 18, fontWeight: '700' },
 
   label: { color: c.textLabel, fontSize: 14, fontWeight: '500', marginBottom: 8 },

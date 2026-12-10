@@ -180,6 +180,8 @@ function Gate() {
   const { user, loading } = useAuth();
   const [screen, setScreen] = useState<'login' | 'register' | 'forgot'>('login');
   const [resetEmail, setResetEmail] = useState('');
+  // After a sign-up the Register screen was left selected, so signing out landed on Sign up instead of Sign in.
+  useEffect(() => { if (user) setScreen('login'); }, [user]);
   const insets = useSafeAreaInsets();
 
   // Permission onboarding shows once per device, after the first sign-in (null while the flag is being read).

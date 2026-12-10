@@ -117,7 +117,17 @@ async function confirmUnsynced(userId: string): Promise<boolean> {
     const summary = await outboxFor(userId).summary();
     waiting = summary.waiting + summary.needsAttention;
   } catch { /* no outbox (e.g. storage unavailable): nothing to warn about */ }
-  if (!waiting) return true;
+  if (!waiting) {
+    return new Promise((resolve) => Alert.alert(
+      'Sign out?',
+      'You will need to sign in again to see your routes.',
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Sign out', style: 'destructive', onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    ));
+  }
   return new Promise((resolve) => Alert.alert(
     'Changes not synced yet',
     `${waiting} change${waiting === 1 ? ' is' : 's are'} not synced yet. They will be sent the next time you sign in on this phone.`,
