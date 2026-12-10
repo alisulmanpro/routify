@@ -221,3 +221,29 @@ async def test_rider_can_rename_reorder_and_delete_a_planned_route(client):
     assert not await db.route.find_unique(where={"id": route_id})
     assert all(d.routeId is None and d.status == "pending" for d in await db.delivery.find_many(where={"id": {"in": ids}}))
     assert (await client.delete(f"/api/v2/routes/{route_id}", headers=auth)).status_code == 404
+
+
+async def test_push_token_register_move_and_remove_and_a_push_job_is_queued_once(client, monkeypatch):
+    import dataclasses
+
+    from app.services import push_service
+
+    _, auth = await rider(client, "push-a@example.com")
+    _, other = await rider(client, "push-b@example.com")
+    token = "ExponentPushToken[abcdefghijklmnopqrstuv]"
+    assert (await client.post("/api/v2/push-token", headers=auth, json={"token": "nope", "platform": "ios"})).status_code == 400
+    assert (await client.post("/api/v2/push-token", headers=auth, json={"token": token, "platform": "ios"})).status_code == 200
+    # The same phone signs in as another rider: the token moves.
+    assert (await client.post("/api/v2/push-token", headers=other, json={"token": token, "platform": "ios"})).status_code == 200
+    rows = await db.pushtoken.find_many(where={"token": token})
+    assert len(rows) == 1
+
+    monkeypatch.setattr(push_service, "env", dataclasses.replace(push_service.env, PUSH_ENABLED=True))
+    user_id = rows[0].userId
+    assert await push_service.notify(user_id, "Hi", "There", dedup_key="push:test:1")
+    assert not await push_service.notify(user_id, "Hi", "There", dedup_key="push:test:1")
+    assert len(await db.job.find_many(where={"type": "push", "riderId": user_id})) == 1
+
+    assert (await client.request("DELETE", "/api/v2/push-token", headers=other, json={})).status_code == 200
+    assert not await db.pushtoken.find_many(where={"token": token})
+    assert not await push_service.notify(user_id, "Hi", "There", dedup_key="push:test:2")

@@ -68,6 +68,12 @@
           "cameraPermission": "Delivery Rider uses the camera to scan Eircodes and barcodes on packages."
         }
       ],
+      [
+        "expo-notifications",
+        {
+          "color": "#111111"
+        }
+      ],
       "expo-font",
       [
         "expo-splash-screen",

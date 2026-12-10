@@ -7,7 +7,8 @@ import { NavigationContainer, DefaultTheme, useFocusEffect } from '@react-naviga
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { AuthProvider, useAuth } from './src/lib/auth';
-import { popTabToTop, SCREEN_NAMES, TAB_ROOTS, TabContext, useNav, type TabName } from './src/lib/nav';
+import { registerForPush, Notifications, targetOf } from './src/lib/push';
+import { popTabToTop, SCREEN_NAMES, type ScreenName, TAB_ROOTS, TabContext, useNav, type TabName } from './src/lib/nav';
 import { ServiceAreaProvider } from './src/lib/serviceArea';
 import { QueryProvider } from './src/lib/query';
 import { Ionicons } from '@expo/vector-icons';
@@ -159,14 +160,35 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
 
 const THEME = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: light.background } };
 
+const PUSH_SCREENS = new Set<ScreenName>(['RoutePreview', 'RouteMapScreen', 'SubscriptionScreen', 'Paywall']);
+
+/** Opens the screen a tapped notification names, also when the tap is what started the app. */
+function PushRouter() {
+  const { navigate } = useNav();
+  useEffect(() => {
+    const open = (response: Notifications.NotificationResponse | null) => {
+      const target = targetOf(response);
+      if (!target?.screen || !PUSH_SCREENS.has(target.screen as ScreenName)) return;
+      (navigate as (name: ScreenName, params?: unknown) => void)(target.screen as ScreenName, target.routeId ? { routeId: target.routeId } : undefined);
+    };
+    void Notifications.getLastNotificationResponseAsync().then(open);
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
+    return () => sub.remove();
+  }, [navigate]);
+  return null;
+}
+
 function AuthedApp() {
   const { user } = useAuth();
   // Purchases follow the Routify account, so RevenueCat knows the rider by their user id.
   useEffect(() => { if (user?.id) void identifyRider(user.id); }, [user?.id]);
+  // Notifications: ask once, hand this phone's token to the server.
+  useEffect(() => { if (user?.id) void registerForPush(); }, [user?.id]);
 
   return (
     <NavigationContainer theme={THEME}>
       <ServiceAreaProvider>
+        <PushRouter />
         {/* Tabs stay mounted once opened; Back never switches tabs (as before). */}
         <Tabs.Navigator backBehavior="none" screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
           {TABS.map((t) => <Tabs.Screen key={t.key} name={t.key} component={TAB_STACKS[t.key]} />)}
