@@ -6,7 +6,7 @@ import * as Location from 'expo-location';
 import { useIsFocused } from '@react-navigation/native';
 import { get, post, ApiRequestError } from '../lib/api';
 import { decodePolyline } from '../lib/polyline';
-import { openDirections as directionsTo } from '../lib/deliveryActions';
+import { useDirections } from '../components/NavAppSheet';
 import { dayLabel, formatMinutes, stopLabel, todayKey } from '../lib/format';
 import type { Route } from '../lib/types';
 import { StatusBar } from 'expo-status-bar';
@@ -69,7 +69,6 @@ const REVEAL_EVERY_MS = 450;
 const REVEAL_MAX_STOPS = 30;
 // The map draws pins for the next stops only; the list below has all of them.
 const MAP_PINS = 25;
-const openDirections = (stop: Stop) => directionsTo(stop.delivery);
 
 /**
  * The rider's live position, plus `anchor`: the point the road path and re-optimisation start from.
@@ -115,6 +114,7 @@ function useRiderPosition() {
 /** Today's route (or the one underway), or the route `routeId` (e.g. tomorrow's, planned the night before). */
 export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: boolean; routeId?: string }) {
   const { navigate, goBack } = useNav();
+  const { go: goDirections, sheet: navSheet } = useDirections();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const { position, anchor, denied } = useRiderPosition();
@@ -268,6 +268,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
     const at = coordsOf(stop);
     if (at) setFocus({ ...at });
   }, []);
+  const navigateTo = useCallback((stop: Stop) => { void goDirections(stop.delivery); }, [goDirections]);
   const openStop = useCallback((stop: Stop) => navigate('DeliveryDetail', { id: stop.delivery.id }), [navigate]);
 
   // The stepper below the map as list rows: only the rows on screen are drawn, and a row redraws only when it changes.
@@ -331,6 +332,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
   return (
     <Screen style={{ backgroundColor: c.background }}>
       <StatusBar style="dark" />
+      {navSheet}
       <View style={{ flex: 1 }}>
       <FlashList
         ref={page}
@@ -346,7 +348,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
             {row.type === 'start' ? <Step kind="start" title={position ? 'Your location' : 'Start point'} subtitle={position ? 'Live GPS' : 'Where the route was planned from'} isFirst />
               : row.type === 'finish' ? <Step kind="finish" title="Route complete" subtitle={`${row.left} stop${row.left === 1 ? '' : 's'} to go`} done={row.left === 0} isLast />
                 : row.type === 'section' ? <Text style={s.section}>Completed</Text>
-                  : <StopRow row={row} selected={!!row.selected || selectedId === row.key} onSelect={select} onPin={startPin} onOpen={openStop} />}
+                  : <StopRow row={row} selected={!!row.selected || selectedId === row.key} onSelect={select} onPin={startPin} onOpen={openStop} onNavigate={navigateTo} />}
           </View>
         )}
         ListFooterComponent={<View style={s.sheetEnd} />}
@@ -456,8 +458,8 @@ type StopRowData = {
 type Row = { type: 'start'; key: string } | { type: 'finish'; key: string; left: number } | { type: 'section'; key: string } | StopRowData;
 
 /** A stop's row in the stepper. Memoised: handlers are stable, so only a row whose own data changes redraws. */
-const StopRow = memo(function StopRow({ row, selected, onSelect, onPin, onOpen }: {
-  row: StopRowData; selected: boolean; onSelect: (stop: Stop) => void; onPin: (stop: Stop) => void; onOpen: (stop: Stop) => void;
+const StopRow = memo(function StopRow({ row, selected, onSelect, onPin, onOpen, onNavigate }: {
+  row: StopRowData; selected: boolean; onSelect: (stop: Stop) => void; onPin: (stop: Stop) => void; onOpen: (stop: Stop) => void; onNavigate: (stop: Stop) => void;
 }) {
   const { stop } = row;
   return (
@@ -467,7 +469,7 @@ const StopRow = memo(function StopRow({ row, selected, onSelect, onPin, onOpen }
       onPress={() => onSelect(stop)}
       onPin={row.pin ? () => onPin(stop) : undefined}
       onOpen={row.open ? () => onOpen(stop) : undefined}
-      onNavigate={row.directions ? () => openDirections(stop) : undefined}
+      onNavigate={row.directions ? () => onNavigate(stop) : undefined}
     />
   );
 });

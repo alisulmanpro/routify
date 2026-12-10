@@ -37,6 +37,21 @@ export type PickedAddress =
   | { kind: 'eircode'; eircode: string; text: string }
   | { kind: 'address'; text: string };
 
+/**
+ * Whether tapping `id` adds a line to the address chosen so far (the next line of the same label), or belongs to a different
+ * address. A line further than 0.75 of a line height from every chosen line (label lines sit tight; rows of a list have a gap) is a different address: joining them made one text
+ * from two places, which the map could not find. True when nothing is chosen yet.
+ */
+export function continuesAddress(lines: readonly PhotoLine[], chosen: ReadonlySet<string>, id: string): boolean {
+  const next = lines.find((line) => line.id === id);
+  const others = lines.filter((line) => chosen.has(line.id) && line.id !== id);
+  if (!next || !others.length) return true;
+  return others.some((line) => {
+    const gap = Math.max(next.box.top - (line.box.top + line.box.height), line.box.top - (next.box.top + next.box.height), 0);
+    return gap <= 0.75 * Math.max(next.box.height, line.box.height);
+  });
+}
+
 /** What the chosen lines give: the cleaned address text, or the Eircode when there is exactly one. Null if none chosen. */
 export function pickAddress(lines: readonly PhotoLine[], chosen: ReadonlySet<string>): PickedAddress | null {
   const picked = byReadingOrder(lines.filter((line) => chosen.has(line.id)));

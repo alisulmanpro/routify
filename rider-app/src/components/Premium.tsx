@@ -41,11 +41,13 @@ export function PCard({ children, style, accent }: { children: ReactNode; style?
 }
 
 type ButtonVariant = 'primary' | 'secondary' | 'danger';
-export function PButton({ title, onPress, icon, variant = 'primary', loading, disabled, chevron, style }: {
+export function PButton({ title, onPress, icon, variant = 'primary', loading, disabled, chevron, style, mono }: {
   title: string; onPress: () => void; icon?: IonName; variant?: ButtonVariant; loading?: boolean; disabled?: boolean; chevron?: boolean; style?: ViewStyle;
+  /** Black and white (camera screens): white button with black text, or a white outline, instead of the orange accent. */
+  mono?: boolean;
 }) {
-  const fg = variant === 'primary' ? DARK_ON_PRIMARY : variant === 'danger' ? '#fff' : c.text;
-  const accent = variant === 'secondary' ? c.primary : fg;
+  const fg = mono ? (variant === 'primary' ? '#000' : '#fff') : variant === 'primary' ? DARK_ON_PRIMARY : variant === 'danger' ? '#fff' : c.text;
+  const accent = mono ? fg : variant === 'secondary' ? c.primary : fg;
   return (
     <Pressable accessibilityRole="button"
       onPress={onPress}
@@ -55,6 +57,7 @@ export function PButton({ title, onPress, icon, variant = 'primary', loading, di
         variant === 'primary' && s.btnPrimary,
         variant === 'secondary' && s.btnSecondary,
         variant === 'danger' && [s.btnDanger, gradient('linear-gradient(100deg, #E0384F 0%, #FF5368 100%)')],
+        mono && (variant === 'primary' ? { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' } : { backgroundColor: 'transparent', borderColor: 'rgba(255,255,255,0.5)' }),
         (disabled || loading) && { opacity: 0.55 },
         pressed && { opacity: 0.88 },
         style,

@@ -1,18 +1,8 @@
-import { Alert, Linking, Platform } from 'react-native';
+import { Alert } from 'react-native';
 import { ApiRequestError } from './api';
 import { submitStopEvent } from './outbox';
 import type { Delivery } from './types';
 import { stopLabel } from './format';
-
-/** Opens Google Maps turn-by-turn directions to a delivery. */
-export function openDirections(delivery: Delivery) {
-  const { address } = delivery;
-  // Approximate coordinates only point at the area, so let Google search the full address instead.
-  const destination = address.geocoded && address.latitude != null && address.longitude != null ? `${address.latitude},${address.longitude}` : address.raw;
-  const web = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving&dir_action=navigate`;
-  const app = Platform.OS === 'android' ? `google.navigation:q=${encodeURIComponent(destination)}&mode=d` : web;
-  Linking.openURL(app).catch(() => Linking.openURL(web).catch(() => {}));
-}
 
 const confirm = (title: string, message: string, action: string) => new Promise<boolean>((resolve) => {
   Alert.alert(title, message, [

@@ -10,7 +10,7 @@ import { LightButton, LightError } from '../components/LightKit';
 import GoogleRouteMap, { type Coordinates, type MapStop } from '../components/GoogleRouteMap';
 import { post, ApiRequestError } from '../lib/api';
 import { decodePolyline } from '../lib/polyline';
-import { openDirections } from '../lib/deliveryActions';
+import { useDirections } from '../components/NavAppSheet';
 import { formatMinutes, stopCardText, stopLabel, todayKey } from '../lib/format';
 import { TEST_LOCATION } from '../lib/location';
 import type { Route } from '../lib/types';
@@ -98,6 +98,7 @@ function useLivePosition() {
 // Turn-by-turn guidance to each stop in route order, inside the app.
 export default function LiveNavigation() {
   const { navigate, resetTo } = useNav();
+  const { go: openDirections, sheet: navSheet } = useDirections();
   const insets = useSafeAreaInsets();
   const { position, anchor, heading, denied } = useLivePosition();
   const [route, setRoute] = useState<Route | null>(null);
@@ -183,6 +184,7 @@ export default function LiveNavigation() {
   return (
     <Screen style={{ backgroundColor: c.background }}>
       <StatusBar style="dark" />
+      {navSheet}
       <View style={{ flex: 1 }}>
         <GoogleRouteMap light stops={mapStops} maxStops={25} position={position} path={live?.path ?? []} order={target ? [target] : []} follow={!!position} heading={heading} style={{ height: '100%' }} />
 
@@ -228,7 +230,7 @@ export default function LiveNavigation() {
         {away ? <Text style={s.away}>{away}</Text> : null}
         {!target ? <Text style={{ color: c.warning, fontSize: 14, marginTop: 6 }}>This stop has no map location. Use Navigate or set a pin on the route map.</Text> : null}
 
-        {/* Voice directions in Google Maps, as before. */}
+        {/* Voice directions in the rider's navigation app (asks first, or uses the saved choice). */}
         <Pressable accessibilityRole="button" onPress={() => openDirections(current.delivery)} style={({ pressed }) => [s.navigate, pressed && { opacity: 0.88 }]}>
           <Ionicons name="navigate-outline" size={24} color="#fff" />
           <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700' }}>Navigate</Text>

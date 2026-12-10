@@ -75,7 +75,7 @@ function ScreenRouter() {
     case 'History': return <History />;
     case 'Reports': return <Reports />;
     case 'SubscriptionScreen': return <SubscriptionScreen />;
-    case 'Paywall': return <Paywall />;
+    case 'Paywall': return <Paywall toHome={current.params?.toHome} retryDate={current.params?.retryDate} />;
     case 'Account': return <Account />;
     default: return <Dashboard />;
   }

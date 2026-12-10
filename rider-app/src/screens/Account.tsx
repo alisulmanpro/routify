@@ -14,6 +14,8 @@ import { AUTOFILL } from '../lib/inputs';
 import { light as c, lightRadius as lr } from '../lib/theme';
 import { useNav } from '../lib/nav';
 import { useServiceArea } from '../lib/serviceArea';
+import { NavAppSheet } from '../components/NavAppSheet';
+import { loadNavPreference, NAV_APP_LABEL, saveNavPreference, type NavPreference } from '../lib/navApps';
 
 type IonName = ComponentProps<typeof Ionicons>['name'];
 
@@ -33,6 +35,10 @@ export default function Account() {
   const { checkNow } = useServiceArea();
   const [open, setOpen] = useState<'area' | 'password' | null>(null);
   const [config, setConfig] = useState<PublicConfig | null>(null);
+  const [navPref, setNavPref] = useState<NavPreference>('ask');
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => { void loadNavPreference().then(setNavPref); }, []);
+  const chooseNav = (pref: NavPreference) => { setNavPref(pref); setNavOpen(false); void saveNavPreference(pref); };
   useEffect(() => { get<PublicConfig>('/config').then((res) => setConfig(res.data)).catch(() => {}); }, []);
 
   if (!user) return null;
@@ -94,8 +100,8 @@ export default function Account() {
         </View>
 
         <Text style={s.section}>Settings</Text>
-        {/* MISSING: see missing.md — only Google Maps is supported, and there are no unit, sound or theme settings. */}
-        <Row icon="navigate-outline" label="Navigation app" value="Google Maps" disabled first />
+        {/* MISSING: see missing.md — there are no unit, sound or theme settings. */}
+        <Row icon="navigate-outline" label="Navigation app" value={NAV_APP_LABEL[navPref]} onPress={() => setNavOpen(true)} first />
         <Row icon="resize-outline" label="Units" value="km" disabled />
         <Row icon="volume-medium-outline" label="Scan sound & vibration" disabled right={<Switch value disabled trackColor={{ true: c.link, false: c.track }} thumbColor="#fff" />} />
         <Row icon="sunny-outline" label="Appearance" value="Light" disabled />
@@ -135,6 +141,7 @@ export default function Account() {
           <Text style={{ color: c.danger, fontSize: 17, fontWeight: '600' }}>Sign out</Text>
         </Pressable>
       </KeyboardAwareScrollView>
+      <NavAppSheet visible={navOpen} mode="setting" current={navPref} onPick={(app) => chooseNav(app)} onAsk={() => chooseNav('ask')} onClose={() => setNavOpen(false)} />
     </Screen>
   );
 }

@@ -63,6 +63,8 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
   const [mapFound, setMapFound] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
+  // The server refused the stop for lack of a plan: the error offers an Upgrade link to the paywall.
+  const [planRequired, setPlanRequired] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [voice, setVoice] = useState(false);
   // Eircodes picked from a photo of a sheet: Import checks and adds them (null when Import reads a file).
@@ -179,7 +181,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
   };
 
   const reset = (focus = true) => {
-    setAddress(''); setParcel(''); setPicked(null); setSuggestions([]); setUnsure(false); setError(''); setAllowDuplicate(false);
+    setAddress(''); setParcel(''); setPicked(null); setSuggestions([]); setUnsure(false); setError(''); setPlanRequired(false); setAllowDuplicate(false);
     placeSession.current = newPlaceSession();
     if (focus) setTimeout(() => addressRef.current?.focus(), 50);
   };
@@ -199,7 +201,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
     const raw = normalizeEircodes(address.trim());
     if (raw.length < 5) { setError('Enter the delivery address, a postcode, or drop a pin.'); return; }
     setAdding(true);
-    setError('');
+    setError(''); setPlanRequired(false);
     try {
       if (picked && picked.label === address) { await save(raw, picked, { normalized: picked.normalized, precise: !picked.approximate, duplicateOk }); return; }
       if (anyway) { await save(raw, null, { duplicateOk }); return; }
@@ -221,6 +223,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
         setDuplicate({ found: err.duplicate, addAnyway: () => { setAllowDuplicate(true); void add(anyway, true); } });
         return;
       }
+      setPlanRequired(err instanceof ApiRequestError && err.code === 'SUBSCRIPTION_REQUIRED');
       setError(err instanceof ApiRequestError ? err.message : 'Could not add this stop. Check your connection and try again.');
     } finally {
       setAdding(false);
@@ -382,7 +385,16 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
             <LightButton title="Add stop" icon={<Ionicons name="add" size={22} color={c.onInk} />} onPress={() => void add()} loading={adding} disabled={address.trim().length < 5} style={{ marginTop: 12 }} />
           </>
         ) : null}
-        {error ? <View style={{ marginTop: 12 }}><LightError text={error} /></View> : null}
+        {error ? (
+          <View style={{ marginTop: 12 }}>
+            <LightError text={error} />
+            {planRequired ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Upgrade" onPress={() => navigate('Paywall', { toHome: true, retryDate: date })} hitSlop={8} style={{ alignSelf: 'flex-start', marginTop: 8 }}>
+                <Text style={{ color: c.link, fontSize: 16, fontWeight: '700' }}>Upgrade</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
 
         <View style={s.modes}>
           <Mode icon="line-scan" label="Scan" onPress={() => openScanner('batch')} />
@@ -416,8 +428,8 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
           <>
             {/* Refused by the server, not offline: say why and offer the fix. */}
             <LightError text={`${refusedCount} stop${refusedCount === 1 ? ' was' : 's were'} not saved. ${refused.error}`} />
-            <LightButton title={needsPlan ? 'Start free trial' : 'Try again'} loading={retrying}
-              onPress={() => (needsPlan ? navigate('Paywall') : void retryRefused())} style={{ marginTop: 10 }} />
+            <LightButton title={needsPlan ? 'Upgrade' : 'Try again'} loading={retrying}
+              onPress={() => (needsPlan ? navigate('Paywall', { toHome: true, retryDate: date }) : void retryRefused())} style={{ marginTop: 10 }} />
           </>
         ) : (
           <LightButton
