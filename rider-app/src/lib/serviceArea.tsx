@@ -264,7 +264,7 @@ function AreaPicker({ detected, point, current, saving, onConfirm }: {
           ? row('saved', 'time-outline', current.city, 'Current area', { latitude: current.latitude, longitude: current.longitude })
           : null}
         {shown.map((sug, i) => row(`s${i}`, 'location-outline', sug.label, null, sug))}
-        {q.length >= 2 && !searching && !shown.length ? <Text style={[s.rowSub, { paddingVertical: 14 }]}>No places found for “{q}”.</Text> : null}
+        {q.length >= 2 && !searching && !shown.length ? <Text style={[s.rowSub, { paddingVertical: 14 }]}>No places found for “{q}”. Try a town, county or Eircode in Ireland.</Text> : null}
       </View>
 
       <View style={s.footer}>

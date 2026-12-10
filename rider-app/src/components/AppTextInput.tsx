@@ -11,12 +11,13 @@ export type AppTextInputProps = TextInputProps & {
 };
 
 /**
- * The app's TextInput. Use this instead of React Native's TextInput everywhere: it closes the keyboard once the rider
- * has typed something and then stopped for 3 seconds. The countdown restarts on every keystroke and stops on blur or
+ * The app's TextInput. Use this instead of React Native's TextInput everywhere: it closes the keyboard after 3 seconds without
+ * a keystroke, counted from the moment the box is focused (a rider who taps a box and does nothing no longer keeps the
+ * keyboard up). The countdown restarts on every keystroke and stops on blur or
  * unmount, so it never closes the keyboard for a box that is no longer focused.
  */
 export const AppTextInput = forwardRef<TextInput, AppTextInputProps>(function AppTextInput(
-  { idleDismissMs = IDLE_DISMISS_MS, onChangeText, onBlur, ...props }, ref,
+  { idleDismissMs = IDLE_DISMISS_MS, onChangeText, onFocus, onBlur, ...props }, ref,
 ) {
   const idle = useRef<IdleDismiss | null>(null);
   const ms = idleDismissMs === false ? 0 : idleDismissMs;
@@ -30,6 +31,7 @@ export const AppTextInput = forwardRef<TextInput, AppTextInputProps>(function Ap
   return (
     <TextInput ref={ref} {...props}
       onChangeText={(text) => { idle.current?.touch(); onChangeText?.(text); }}
+      onFocus={(e) => { idle.current?.touch(); onFocus?.(e); }}
       onBlur={(e) => { idle.current?.cancel(); onBlur?.(e); }} />
   );
 });
