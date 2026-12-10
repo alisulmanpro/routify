@@ -24,7 +24,15 @@ const androidPermissions = (config) => {
   return IOS_PUSH || list.includes('android.permission.POST_NOTIFICATIONS') ? list : [...list, 'android.permission.POST_NOTIFICATIONS'];
 };
 
-module.exports = ({ config }) => ({
+// Expo applies the notifications package's own plugin even when it is not listed, and on iOS it adds the aps-environment
+// entitlement, which the current provisioning profile does not allow. Take it out again while iOS push is off.
+const { withEntitlementsPlist } = require('expo/config-plugins');
+const withoutApsEntitlement = (config) => (IOS_PUSH ? config : withEntitlementsPlist(config, (c) => {
+  delete c.modResults['aps-environment'];
+  return c;
+}));
+
+module.exports = ({ config }) => withoutApsEntitlement({
   ...config,
   extra: { ...config.extra, iosPush: IOS_PUSH },
   android: { ...config.android, permissions: androidPermissions(config) },
