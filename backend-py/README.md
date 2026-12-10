@@ -139,23 +139,17 @@ stores run the trial themselves, so keep them matching: in Play Console give eac
 `free-trial-7d`, `free-trial-14d` and `free-trial-30d` (the app asks for the one named in `trialOfferId`); in App Store
 Connect set each subscription's introductory offer to the same length (1 week, 2 weeks or 1 month).
 
-## Deploy to Render
+## Deploy to Oracle Cloud
 
-`render.yaml` at the repo root is a Render Blueprint for this API (free plan, Ohio, next to the Neon database).
+The production API runs on Oracle Cloud as two systemd services: the FastAPI API (`python -m app`) and the worker
+(`python -m app.worker`), with Neon as the database and an S3-compatible bucket for files. The full setup — required
+environment variables, systemd unit examples, HTTPS reverse proxy and `TRUST_PROXY=1`, backups and
+`prisma migrate deploy` with `DIRECT_URL`, CORS, cookies, Sentry/alerts and the release checklist — is in
+[`docs/DEPLOY_ORACLE.md`](../docs/DEPLOY_ORACLE.md).
 
-1. Push the repo to GitHub, then in Render choose **New > Blueprint** and pick the repo.
-2. Fill in the values it asks for: `DATABASE_URL` (Neon, pooled host + `pgbouncer=true`), `DIRECT_URL` (Neon, direct host), `GOOGLE_MAPS_API_KEY`, `REVENUECAT_SECRET_API_KEY` (`sk_...`),
-   and for Brevo email `EMAIL_FROM` (a verified Brevo sender), `SMTP_USERNAME` and `SMTP_PASSWORD` (the SMTP key).
-   Render generates the JWT, file-signing and webhook secrets itself.
-3. The build installs the requirements, generates the Prisma client and runs `prisma migrate deploy`. Render checks `/ready`.
-4. In RevenueCat > Integrations > Webhooks, set the URL to `https://<service>.onrender.com/api/v1/billing/webhooks/revenuecat`
-   and the Authorization value to the `REVENUECAT_WEBHOOK_AUTH` Render generated (Environment tab).
-5. Create the first admin from your machine (it uses the same Neon database): `python -m scripts.seed_admin`.
-
-It runs with `NODE_ENV=production`: no `/docs`, secure cookies, RevenueCat as the only store, and password-reset emails
-sent through Brevo SMTP. Leave Brevo's "block unauthorized IPs" off: Render's outgoing IPs are shared and can change. On the free plan the service sleeps after 15 minutes idle (the first request then
-takes about a minute) and the disk is temporary, so proof photos and report PDFs disappear when it restarts. For real users,
-move to a paid instance with a persistent disk and set `STORAGE_DIR` to the disk's mount path.
+The API runs with `NODE_ENV=production`: no `/docs`, secure cookies, and the mock payment store refused unless
+`ALLOW_MOCK_STORE=true` is set on a test/demo server. Create the first admin from your machine (it uses the same Neon
+database): `python -m scripts.seed_admin`.
 
 ## Changing the schema
 

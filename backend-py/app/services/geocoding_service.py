@@ -96,7 +96,7 @@ async def nominatim(path: str, params: dict) -> Any:
             await asyncio.sleep(wait)
         _last_nominatim_request = time.monotonic()
     query = {"format": "jsonv2", "addressdetails": "1", "accept-language": "en", **params}
-    headers = {"User-Agent": env.GEOCODING_USER_AGENT or "delivery-planner (dev)", "Accept": "application/json"}
+    headers = {"User-Agent": env.GEOCODING_USER_AGENT or "routify-api (dev)", "Accept": "application/json"}
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
         res = await client.get(f"https://nominatim.openstreetmap.org/{path}", params=query, headers=headers)
     if res.status_code >= 400:

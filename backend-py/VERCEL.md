@@ -23,7 +23,7 @@ They use `DIRECT_URL` (Neon, no `-pooler`); when it is missing it is derived fro
 | `COOKIE_SAMESITE` | `none` if admin-web is on another site than the API (needs `COOKIE_SECURE=true`) |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | Cloudflare R2 / S3 (Vercel has no disk) |
 | `CRON_SECRET` | any random string of 16+ characters |
-| `EMAIL_PROVIDER` + its keys, `PAYMENT_STORES` (`revenuecat`/`apple`/`google`, never `mock`), `GEOCODING_*` | as on Render (`render.yaml` lists them) |
+| `EMAIL_PROVIDER` + its keys, `PAYMENT_STORES` (`revenuecat`/`apple`/`google`, never `mock`), `GEOCODING_*` | as in `docs/DEPLOY_ORACLE.md` |
 | `SEED_ADMIN=true`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | **first deploy only**, then delete `SEED_ADMIN` and `ADMIN_PASSWORD` |
 
 ## How background work runs without a worker

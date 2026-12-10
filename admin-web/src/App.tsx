@@ -31,7 +31,7 @@ function Shell() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><span className="brand-mark">dp</span><span>delivery<span className="brand-accent">pilot</span></span></div>
+        <div className="brand"><span className="brand-mark">R</span><span>Rout<span className="brand-accent">ify</span></span></div>
         <nav className="nav-list">
           {navItems.map(([icon, label]) => (
             <button key={label} className={activeNav === label ? 'nav-item active' : 'nav-item'} onClick={() => setActiveNav(label)}>

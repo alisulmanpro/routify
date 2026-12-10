@@ -41,9 +41,9 @@ pipx install locust
 
 ## Before the run (staging must be ready)
 
-1. **A staging environment.** There is none yet: `render.yaml` defines one service
-   (`routify-api`, the production one) and P7.5 (dev/staging/prod) is still open.
-   Create a separate Render service and a separate Neon branch/database for staging.
+1. **A staging environment.** There is none yet: the production deployment runs one API
+   service on Oracle Cloud (see `docs/DEPLOY_ORACLE.md`) and P7.5 (dev/staging/prod) is still
+   open. Create a separate API/worker deployment and a separate Neon branch/database for staging.
 2. **Rate limits.** The API counts 1,000 requests per IP per 15 minutes and
    registration is 40 per IP per 15 minutes. A 10K-rider run is far above that, so
    the staging environment must either raise the limits, disable them

@@ -1,6 +1,6 @@
-# Delivery Planner - Admin Web
+# Routify - Admin Web
 
-Platform admin console for Delivery Planner. Manages riders, deliveries, reports,
+Platform admin console for Routify. Manages riders, deliveries, reports,
 subscriptions, plans, payments, platform settings, and the audit log directly - there
 is no organization/customer layer to configure first; every rider that signs up is
 immediately visible and manageable here.
