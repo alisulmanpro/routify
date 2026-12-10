@@ -22,7 +22,8 @@ export type ScreenParams = {
   History: undefined;
   Reports: undefined;
   SubscriptionScreen: undefined;
-  Paywall: undefined;
+  /** `toHome`: after a purchase go to Home instead of back to the screen that opened the paywall; `retryDate`: send that day's refused stops again. */
+  Paywall: { toHome?: boolean; retryDate?: string } | undefined;
   Account: undefined;
 };
 export type ScreenName = keyof ScreenParams;

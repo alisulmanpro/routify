@@ -9,7 +9,8 @@ import { eircodesInText } from '../../lib/scan/eircode';
 import { createEircodeVote } from '../../lib/scan/eircodeVote';
 import type { PickedAddress } from '../../lib/scan/photoLines';
 import AddressScan from './AddressScan';
-import { premium as c, premiumRadius as r } from '../../lib/theme';
+import { premiumRadius as r } from '../../lib/theme';
+import { scanPalette as c, SCRIM, SCRIM_DARK, SCRIM_PANEL } from './scanTheme';
 import { PButton } from '../Premium';
 
 // The guide box, in % of the screen: one wide line, where the Eircode goes.
@@ -106,7 +107,7 @@ function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => 
     <View style={[s.switch, { top: topInset + 58 }]} accessibilityRole="tablist">
       {(['eircode', 'address'] as const).map((m) => (
         <Pressable key={m} onPress={() => onChange(m)} style={[s.switchItem, mode === m && s.switchOn]} accessibilityRole="tab" accessibilityState={{ selected: mode === m }}>
-          <Text style={{ color: mode === m ? '#050B18' : '#fff', fontWeight: '800', fontSize: 14 }}>{m === 'eircode' ? 'Eircode' : 'Address'}</Text>
+          <Text style={{ color: mode === m ? '#000000' : '#fff', fontWeight: '800', fontSize: 14 }}>{m === 'eircode' ? 'Eircode' : 'Address'}</Text>
         </Pressable>
       ))}
     </View>
@@ -205,9 +206,9 @@ function ScannerBody({ onEircode, onTypeInstead, onClose, modeSwitch, onAddressM
               <Text style={{ color: c.textSecondary, fontSize: 13, textAlign: 'center', marginTop: 6, lineHeight: 19 }}>
                 {canRequestPermission ? 'Allow the camera to scan Eircodes.' : 'Turn on Camera for this app in your phone settings to scan Eircodes.'}
               </Text>
-              <PButton title={canRequestPermission ? 'Allow camera' : 'Open settings'} icon={canRequestPermission ? 'camera' : 'settings-outline'}
+              <PButton mono title={canRequestPermission ? 'Allow camera' : 'Open settings'} icon={canRequestPermission ? 'camera' : 'settings-outline'}
                 onPress={() => void (canRequestPermission ? requestPermission() : Linking.openSettings())} style={{ marginTop: 16, alignSelf: 'stretch' }} />
-              <PButton title="Type it instead" icon="create-outline" variant="secondary" onPress={onTypeInstead} style={{ marginTop: 10, alignSelf: 'stretch' }} />
+              <PButton mono title="Type it instead" icon="create-outline" variant="secondary" onPress={onTypeInstead} style={{ marginTop: 10, alignSelf: 'stretch' }} />
             </>
           )}
         </View>
@@ -220,7 +221,7 @@ function ScannerBody({ onEircode, onTypeInstead, onClose, modeSwitch, onAddressM
       {hasPermission ? (
         <>
           <Text style={s.hint}>Point at the Eircode</Text>
-          <View pointerEvents="none" style={[s.box, { borderColor: boxColor }, locked && { backgroundColor: 'rgba(25,216,139,0.15)' }]}>
+          <View pointerEvents="none" style={[s.box, { borderColor: boxColor }, locked && { backgroundColor: 'rgba(255,255,255,0.18)' }]}>
             {locked ? <Ionicons name="checkmark-circle" size={28} color={c.success} /> : null}
           </View>
         </>
@@ -230,7 +231,7 @@ function ScannerBody({ onEircode, onTypeInstead, onClose, modeSwitch, onAddressM
         <Text style={s.title}>Scan Eircode</Text>
         {hasPermission && device?.hasTorch ? (
           <Pressable accessibilityRole="button" onPress={() => setTorch((t) => !t)} disabled={!started || !!locked} hitSlop={8} style={[s.round, (!started || !!locked) && { opacity: 0.5 }]} accessibilityLabel={torch ? 'Torch off' : 'Torch on'}>
-            <Ionicons name={torch ? 'flash' : 'flash-outline'} size={18} color={torch ? '#FFE27A' : '#fff'} />
+            <Ionicons name={torch ? 'flash' : 'flash-outline'} size={18} color={'#fff'} />
           </Pressable>
         ) : null}
         <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10} style={s.round} accessibilityLabel="Close"><Ionicons name="close" size={20} color="#fff" /></Pressable>
@@ -263,13 +264,13 @@ function ScannerBody({ onEircode, onTypeInstead, onClose, modeSwitch, onAddressM
 
 const s = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
-  top: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: 'rgba(5,11,24,0.55)' },
+  top: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: SCRIM },
   title: { flex: 1, color: '#fff', fontSize: 18, fontWeight: '800' },
-  round: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(5,11,24,0.7)', alignItems: 'center', justifyContent: 'center' },
+  round: { width: 38, height: 38, borderRadius: 19, backgroundColor: SCRIM_DARK, alignItems: 'center', justifyContent: 'center' },
   box: { position: 'absolute', top: `${BOX.top}%`, height: `${BOX.height}%`, left: `${BOX.side}%`, right: `${BOX.side}%`, borderWidth: 3, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   hint: { position: 'absolute', top: `${BOX.top - 6}%`, left: 16, right: 16, textAlign: 'center', color: '#fff', fontSize: 15, fontWeight: '800', textShadowColor: '#000', textShadowRadius: 6 },
-  switch: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', padding: 4, borderRadius: 999, backgroundColor: 'rgba(5,11,24,0.7)' },
+  switch: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', padding: 4, borderRadius: 999, backgroundColor: SCRIM_DARK },
   switchItem: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: 999 },
   switchOn: { backgroundColor: '#FFFFFF' },
-  status: { position: 'absolute', left: 16, right: 16, bottom: 48, flexDirection: 'row', gap: 10, padding: 14, borderRadius: r.medium, backgroundColor: 'rgba(13,22,41,0.92)', borderWidth: 1, borderColor: c.border },
+  status: { position: 'absolute', left: 16, right: 16, bottom: 48, flexDirection: 'row', gap: 10, padding: 14, borderRadius: r.medium, backgroundColor: SCRIM_PANEL, borderWidth: 1, borderColor: c.border },
 });
