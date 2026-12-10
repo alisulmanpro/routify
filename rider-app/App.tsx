@@ -3,7 +3,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { Platform, Pressable, StatusBar as NativeStatusBar, Text, View } from 'react-native';
 import { useCallback, useEffect, useState } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
-import { NavigationContainer, DefaultTheme, useFocusEffect } from '@react-navigation/native';
+import { createNavigationContainerRef, NavigationContainer, DefaultTheme, useFocusEffect, type ParamListBase } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { AuthProvider, useAuth } from './src/lib/auth';
@@ -162,19 +162,27 @@ const THEME = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: l
 
 const PUSH_SCREENS = new Set<ScreenName>(['RoutePreview', 'RouteMapScreen', 'SubscriptionScreen', 'Paywall']);
 
-/** Opens the screen a tapped notification names, also when the tap is what started the app. */
+const navRef = createNavigationContainerRef<ParamListBase>();
+
+/** Opens the screen a tapped notification names, also when the tap is what started the app (the app may still be loading). */
 function PushRouter() {
-  const { navigate } = useNav();
   useEffect(() => {
+    let cancelled = false;
     const open = (response: Notifications.NotificationResponse | null) => {
       const target = targetOf(response);
       if (!target?.screen || !PUSH_SCREENS.has(target.screen as ScreenName)) return;
-      (navigate as (name: ScreenName, params?: unknown) => void)(target.screen as ScreenName, target.routeId ? { routeId: target.routeId } : undefined);
+      const go = (tries: number) => {
+        if (cancelled) return;
+        if (navRef.isReady()) {
+          navRef.navigate('home', { screen: target.screen, params: target.routeId ? { routeId: target.routeId } : undefined });
+        } else if (tries > 0) setTimeout(() => go(tries - 1), 500);
+      };
+      go(20);
     };
     void Notifications.getLastNotificationResponseAsync().then(open);
     const sub = Notifications.addNotificationResponseReceivedListener(open);
-    return () => sub.remove();
-  }, [navigate]);
+    return () => { cancelled = true; sub.remove(); };
+  }, []);
   return null;
 }
 
@@ -186,7 +194,7 @@ function AuthedApp() {
   useEffect(() => { if (user?.id) void registerForPush(); }, [user?.id]);
 
   return (
-    <NavigationContainer theme={THEME}>
+    <NavigationContainer ref={navRef} theme={THEME}>
       <ServiceAreaProvider>
         <PushRouter />
         {/* Tabs stay mounted once opened; Back never switches tabs (as before). */}
@@ -203,7 +211,8 @@ function Gate() {
   const [screen, setScreen] = useState<'login' | 'register' | 'forgot'>('login');
   const [resetEmail, setResetEmail] = useState('');
   // After a sign-up the Register screen was left selected, so signing out landed on Sign up instead of Sign in.
-  useEffect(() => { if (user) setScreen('login'); }, [user]);
+  const [seenUser, setSeenUser] = useState(user);
+  if (user !== seenUser) { setSeenUser(user); if (user) setScreen('login'); }
   const insets = useSafeAreaInsets();
 
   // Permission onboarding shows once per device, after the first sign-in (null while the flag is being read).
