@@ -8,7 +8,7 @@ from datetime import timedelta
 from ..db import db
 from ..http import now
 from ..logger import log
-from . import alerts, jobs
+from . import alerts, jobs, push_service
 
 
 async def run_maintenance() -> None:
@@ -38,4 +38,5 @@ async def schedule() -> None:
     hour = now().strftime("%Y-%m-%dT%H")
     if await jobs.schedule_once("maintenance", f"maintenance:{hour}"):
         log(logging.INFO, "Queued hourly maintenance", hour=hour)
+    await push_service.schedule()
     await alerts.schedule()  # every 5 minutes, when ALERT_WEBHOOK_URL is set (P7.6)

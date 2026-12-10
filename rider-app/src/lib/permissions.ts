@@ -8,8 +8,7 @@ import { Camera } from 'expo-camera';
 export type PermissionStep = 'location' | 'camera';
 export type PermissionState = { granted: boolean; canAskAgain: boolean };
 
-// Notifications are not asked for: the app sends no notifications yet. When push is built, add the step back together with
-// expo-notifications and the POST_NOTIFICATIONS permission in app.json.
+// Notifications are asked for once after sign-in (lib/push.ts), not as an onboarding step.
 export const PERMISSION_STEPS: PermissionStep[] = ['location', 'camera'];
 
 export async function checkPermission(step: PermissionStep): Promise<PermissionState> {
