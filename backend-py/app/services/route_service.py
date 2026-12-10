@@ -411,6 +411,53 @@ async def optimize(actor: dict, route_id: str, origin: dict | None = None) -> di
     return await serialize_route(route)
 
 
+async def delete_route(actor: dict, route_id: str) -> dict:
+    """Deletes a route that has not started. Its stops stay as pending deliveries for that day (not on any route)."""
+    _require_rider(actor)
+    async with transaction() as tx:
+        await lock_rider(tx, actor["id"])
+        route = await _find_mine(actor, route_id, tx)
+        if route.status != "planned":
+            raise conflict("Only a planned route can be deleted. End or finish this one first.", "INVALID_STATE")
+        await _release_planned(tx, [route.id])
+    return {"deleted": True}
+
+
+async def rename_route(actor: dict, route_id: str, name: str) -> dict:
+    _require_rider(actor)
+    route = await _find_mine(actor, route_id)
+    if route.status == "completed":
+        raise conflict("A finished route cannot be renamed", "INVALID_STATE")
+    return await serialize_route(await db.route.update(where={"id": route.id}, data={"name": name.strip()}))
+
+
+async def reorder_stops(actor: dict, route_id: str, delivery_ids: list[str]) -> dict:
+    """Puts the open stops of a planned or active route in the order the rider chose. `delivery_ids` must be exactly
+    the route's open stops. Finished stops keep their place at the front. Distance and time are kept as planned."""
+    _require_rider(actor)
+    route = await _find_mine(actor, route_id)
+    if route.status not in ("planned", "active"):
+        raise conflict("Only planned or active routes can be re-ordered", "INVALID_STATE")
+    stop_rows = sorted(await db.routestop.find_many(where={"routeId": route.id}), key=lambda s: s.order)
+    on_route = await db.delivery.find_many(where={"riderId": actor["id"], "routeId": route.id, "id": {"in": [s.deliveryId for s in stop_rows]}})
+    by_id = {d.id: d for d in on_route}
+    finished = [s for s in stop_rows if s.deliveryId in by_id and str(by_id[s.deliveryId].status) not in OPEN]
+    open_ids = {s.deliveryId for s in stop_rows if s.deliveryId in by_id and str(by_id[s.deliveryId].status) in OPEN}
+    if len(delivery_ids) != len(set(delivery_ids)) or set(delivery_ids) != open_ids:
+        raise _stops_changed()
+    legs = {s.deliveryId: s for s in stop_rows}
+    rows = [{"deliveryId": s.deliveryId, "order": i + 1, "legDistanceKm": s.legDistanceKm, "legDurationMin": s.legDurationMin} for i, s in enumerate(finished)]
+    rows += [{"deliveryId": d, "order": len(finished) + i + 1, "legDistanceKm": legs[d].legDistanceKm, "legDurationMin": legs[d].legDurationMin}
+             for i, d in enumerate(delivery_ids)]
+    async with transaction() as tx:
+        await _lock_route(tx, actor, route.id, list(by_id), ("planned", "active"))
+        await tx.routestop.delete_many(where={"routeId": route.id})
+        await tx.routestop.create_many(data=[{"routeId": route.id, **r} for r in rows])
+        await _assign_stops(tx, route.id, actor["id"], rows)
+        route = await tx.route.update(where={"id": route.id}, data={"distanceKm": route.distanceKm})
+    return await serialize_route(route)
+
+
 @jobs.handler("optimize_route")
 async def _optimize_route_job(payload: dict) -> dict:
     """POST /v2/routes/{id}/optimize, run by the worker: the same as optimize(), then a short summary for the app."""

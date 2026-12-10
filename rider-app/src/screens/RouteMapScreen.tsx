@@ -114,7 +114,8 @@ function useRiderPosition() {
 /** Today's route (or the one underway), or the route `routeId` (e.g. tomorrow's, planned the night before). */
 export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: boolean; routeId?: string }) {
   const { navigate, goBack } = useNav();
-  const { go: goDirections, sheet: navSheet } = useDirections();
+  const openLive = useCallback(() => navigate('LiveNavigation'), [navigate]);
+  const { go: goDirections, sheet: navSheet } = useDirections(openLive);
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const { position, anchor, denied } = useRiderPosition();
@@ -398,7 +399,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
             icon={<Ionicons name="navigate-outline" size={22} color={c.onInk} />}
             onPress={() => void startRoute()} loading={starting} style={{ marginTop: 24 }} />
         ) : route.status === 'active' && total ? (
-          <LightButton title="Start navigation" icon={<Ionicons name="navigate-outline" size={22} color={c.onInk} />} onPress={() => navigate('LiveNavigation')} style={{ marginTop: 24 }} />
+          <LightButton title="Start navigation" icon={<Ionicons name="navigate-outline" size={22} color={c.onInk} />} onPress={() => { const next = route.stops.find(isOpen); if (next) void goDirections(next.delivery); else navigate('LiveNavigation'); }} style={{ marginTop: 24 }} />
         ) : null}
         {planned ? (
           // Add stops with this route's stops on the list: add or remove, then Review plans the route again with them.
