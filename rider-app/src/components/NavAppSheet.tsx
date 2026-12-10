@@ -68,12 +68,13 @@ export function NavAppSheet({ visible, mode, current, onPick, onAsk, onClose }: 
  * Directions to a stop in the rider's navigation app. With no saved choice the sheet asks first; "Always use this app"
  * saves it (Account > Navigation app changes it later). Render `sheet` once in the screen.
  */
-export function useDirections(): { go: (delivery: Delivery) => Promise<void>; sheet: ReactNode } {
+export function useDirections(onRoutify?: () => void): { go: (delivery: Delivery) => Promise<void>; sheet: ReactNode } {
   const [pending, setPending] = useState<Delivery | null>(null);
 
   const launch = useCallback(async (app: NavApp, delivery: Delivery) => {
+    if (app === 'routify') { onRoutify?.(); return; }
     if (!(await openDirectionsIn(app, delivery))) Alert.alert('Could not open directions', `Install ${NAV_APP_LABEL[app]} or pick another navigation app.`);
-  }, []);
+  }, [onRoutify]);
 
   const go = useCallback(async (delivery: Delivery) => {
     const pref = await loadNavPreference();
