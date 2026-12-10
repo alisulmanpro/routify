@@ -20,6 +20,8 @@ Notifications.setNotificationHandler({
 export async function registerForPush(): Promise<void> {
   try {
     if (!Device.isDevice) return;
+    // iOS push is switched on in app.config.js (it needs the Push Notifications capability in the Apple profile).
+    if (Platform.OS === 'ios' && !Constants.expoConfig?.extra?.iosPush) return;
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', { name: 'Routify', importance: Notifications.AndroidImportance.HIGH });
     }
