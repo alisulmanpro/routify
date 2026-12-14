@@ -109,7 +109,7 @@ function ConfirmBody({ eircode, date, near, existing, onAdded, onRescan, onViewS
 
   return (
     <Modal visible animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <View style={{ flex: 1, backgroundColor: c.background }}>
         <ConfirmMap point={point} fallback={near} style={{ flex: 1 }} />
         <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10} style={[s.back, { top: insets.top + 12 }]} accessibilityLabel="Back">

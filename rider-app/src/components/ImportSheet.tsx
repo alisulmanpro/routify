@@ -202,7 +202,7 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background, paddingTop: insets.top + 8 }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <View style={s.header}>
         <Pressable accessibilityRole="button" onPress={onClose} hitSlop={12} accessibilityLabel="Close"><Ionicons name="arrow-back" size={26} color={c.text} /></Pressable>
         <Text style={s.title}>{eircodes?.length ? 'Add from photo' : 'Import stops'}</Text>

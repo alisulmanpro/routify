@@ -234,6 +234,18 @@ async def generate_report(request: Request):
     return respond(await reports.generate(actor, body.date or today_key()), 201)
 
 
+class RangeBody(Schema):
+    start: DateKey
+    end: DateKey
+
+
+@reports_router.post("/range")
+async def generate_range_report(request: Request):
+    actor = await authenticate(request, "rider")
+    body = (await validate(request, body=RangeBody))["body"]
+    return respond(await reports.generate_range(actor, body.start, body.end), 201)
+
+
 @reports_router.get("")
 async def my_reports(request: Request):
     actor = await authenticate(request, "rider")

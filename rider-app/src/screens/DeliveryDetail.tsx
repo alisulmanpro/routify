@@ -175,7 +175,7 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
   if (!delivery) {
     return (
       <Screen style={{ padding: 24, backgroundColor: c.background }}>
-        <StatusBar style="dark" />
+        <StatusBar style={c.statusBar} />
         {error ? <LightError text={error} /> : <ActivityIndicator color={c.ink} style={{ marginTop: 48 }} />}
       </Screen>
     );
@@ -189,7 +189,7 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
     const { title: code } = stopCardText(delivery);
     return (
       <Screen style={{ backgroundColor: c.background }}>
-        <StatusBar style="dark" />
+        <StatusBar style={c.statusBar} />
         <KeyboardAwareScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
           <View style={[s.header, { alignItems: 'flex-start' }]}>
             <Pressable accessibilityRole="button" onPress={() => closeStep(() => setShowProof(false))} hitSlop={12} accessibilityLabel="Back" style={{ marginTop: 2 }}>
@@ -256,7 +256,7 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
     const ready = !!reason && !(reason === 'other' && !failNote.trim());
     return (
       <Screen style={{ backgroundColor: c.background }}>
-        <StatusBar style="dark" />
+        <StatusBar style={c.statusBar} />
         <KeyboardAwareScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
           <View style={s.header}>
             <Pressable accessibilityRole="button" onPress={() => closeStep(() => setShowFail(false))} hitSlop={12} accessibilityLabel="Close">
@@ -303,7 +303,7 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <KeyboardAwareScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: open ? 120 : 32 }}>
         <View style={s.header}>
           <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Back">

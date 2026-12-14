@@ -30,66 +30,167 @@ LABEL = {"customer_unavailable": "Customer unavailable", "customer_refused": "Cu
          "phone_unreachable": "Phone unreachable", "business_closed": "Business closed", "payment_issue": "Payment issue", "other": "Other"}
 
 
-def _render_pdf(*, rider_name: str, date: str, summary: dict, deliveries: list[Any], photos: dict[str, bytes | None]) -> bytes:
+_INK = "#18181B"
+_MUTED = "#71717A"
+_LINE = "#E4E4E7"
+_SOFT = "#F4F4F5"
+
+
+def _render_pdf(*, rider: Any, title: str, period: str, summary: dict, deliveries: list[Any], photos: dict[str, bytes | None],
+                platform: dict | None = None, compact: bool = False) -> bytes:
+    """Branded PDF: Routify header and footer on every page, rider details, a summary and the stops.
+    `compact` (week and month reports) lists the stops as a table without proof photos."""
+    from reportlab.lib import colors
     from reportlab.lib.colors import HexColor
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.utils import ImageReader
-    from reportlab.platypus import HRFlowable, Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer
+    from reportlab.pdfgen import canvas as pdfcanvas
+    from reportlab.platypus import HRFlowable, Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    platform = platform or {}
+    site = env.WEBSITE_URL
+    support = platform.get("supportEmail") or ""
+    rider_name = getattr(rider, "fullName", "") or "Rider"
+    width, height = A4
+
+    ink, muted, line, soft = HexColor(_INK), HexColor(_MUTED), HexColor(_LINE), HexColor(_SOFT)
+
+    class Numbered(pdfcanvas.Canvas):
+        """Draws the header and a "Page n of m" footer, which needs the page count, so pages are kept until the end."""
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._pages: list[dict] = []
+
+        def showPage(self):
+            self._pages.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self):
+            total = len(self._pages)
+            for state in self._pages:
+                self.__dict__.update(state)
+                self._chrome(total)
+                super().showPage()
+            super().save()
+
+        def _chrome(self, total: int):
+            self.saveState()
+            # Header: the Routify mark (a rounded square with a pin) and the wordmark.
+            self.setFillColor(ink)
+            self.roundRect(40, height - 62, 24, 24, 6, fill=1, stroke=0)
+            self.setFillColor(colors.white)
+            self.circle(52, height - 49, 5, fill=1, stroke=0)
+            self.setFillColor(ink)
+            self.circle(52, height - 49, 2, fill=1, stroke=0)
+            self.setFont("Helvetica-Bold", 16)
+            self.drawString(72, height - 56, "Routify")
+            self.setFont("Helvetica", 9)
+            self.setFillColor(muted)
+            self.drawRightString(width - 40, height - 51, title)
+            self.drawRightString(width - 40, height - 63, period)
+            self.setStrokeColor(line)
+            self.setLineWidth(0.8)
+            self.line(40, height - 74, width - 40, height - 74)
+            # Footer.
+            self.line(40, 52, width - 40, 52)
+            self.setFont("Helvetica", 8)
+            self.drawString(40, 38, " | ".join(x for x in ["Routify delivery planning", site.replace("https://", "").replace("http://", ""), support] if x))
+            self.drawRightString(width - 40, 38, f"Page {self._pageNumber} of {total}")
+            self.restoreState()
 
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=40, rightMargin=40, topMargin=40, bottomMargin=40,
-                            title=f"Delivery report {date}", author="Routify")
-    title = ParagraphStyle("title", fontName="Helvetica", fontSize=20, leading=24)
-    muted = ParagraphStyle("muted", fontName="Helvetica", fontSize=11, leading=14, textColor=HexColor("#555555"))
-    heading = ParagraphStyle("heading", fontName="Helvetica", fontSize=13, leading=16, spaceAfter=4)
-    body = ParagraphStyle("body", fontName="Helvetica", fontSize=10, leading=13)
-    bold = ParagraphStyle("bold", fontName="Helvetica-Bold", fontSize=11, leading=14)
-    error = ParagraphStyle("error", parent=body, textColor=HexColor("#bb0000"))
-    t = lambda s: escape(str(s))
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=40, rightMargin=40, topMargin=92, bottomMargin=70,
+                            title=f"{title} {period}", author="Routify")
+    h1 = ParagraphStyle("h1", fontName="Helvetica-Bold", fontSize=20, leading=24, textColor=ink)
+    muted_s = ParagraphStyle("muted", fontName="Helvetica", fontSize=10, leading=13, textColor=muted)
+    heading = ParagraphStyle("heading", fontName="Helvetica-Bold", fontSize=12, leading=15, textColor=ink, spaceBefore=10, spaceAfter=6)
+    body = ParagraphStyle("body", fontName="Helvetica", fontSize=9.5, leading=13, textColor=ink)
+    bold = ParagraphStyle("bold", fontName="Helvetica-Bold", fontSize=10.5, leading=14, textColor=ink)
+    cell = ParagraphStyle("cell", fontName="Helvetica", fontSize=8.5, leading=11, textColor=ink)
+    error = ParagraphStyle("error", parent=body, textColor=HexColor("#B91C1C"))
+    t = lambda x: escape(str(x))
 
-    story: list = [Paragraph("Daily delivery report", title), Spacer(0, 3),
-                   Paragraph(f"Rider: {t(rider_name)}&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;Date: {t(date)}", muted), Spacer(0, 12),
-                   Paragraph("Route summary", heading)]
-    for key, value in [("Total deliveries", summary["total"]), ("Delivered", summary["delivered"]), ("Failed", summary["failed"]),
-                       ("Not completed", summary["pending"]), ("Distance (planned)", f"{summary['distanceKm']} km"),
-                       ("Route time", f"{summary['routeMinutes']} min" if summary["routeMinutes"] else "-")]:
-        story.append(Paragraph(f"{t(key)}: <b>{t(value)}</b>", body))
-    story.append(Spacer(0, 12))
+    story: list = [Paragraph(t(title), h1), Spacer(0, 3), Paragraph(t(period), muted_s), Spacer(0, 12)]
 
-    for index, d in enumerate(deliveries):
-        status = str(d.status)
-        block: list = [HRFlowable(width="100%", thickness=0.5, color=HexColor("#dddddd"), spaceAfter=6),
-                       Paragraph(t(f"{index + 1}. {f'Parcel {d.trackingId}' if d.trackingId else 'Stop'} - {status.upper().replace('_', ' ', 1)}"), bold)]
-        customer = "  ".join(x for x in [d.customerName, f"({d.customerPhone})" if d.customerPhone else ""] if x)
-        if customer:
-            block.append(Paragraph(t(f"Customer: {customer}"), body))
-        block.append(Paragraph(t(f"Address: {d.addressRaw}"), body))
-        when = d.deliveredAt or d.failedAt
-        if when:
-            block.append(Paragraph(t(f"{'Delivered' if status == 'delivered' else 'Failed'} at: {iso(when).replace('T', ' ')[:19]} UTC"), body))
-        if d.failureReason:
-            reason = LABEL.get(str(d.failureReason), str(d.failureReason))
-            block.append(Paragraph(t(f"Failure reason: {reason}{f' - {d.failureNote}' if d.failureNote else ''}"), body))
-        if d.note:
-            block.append(Paragraph(t(f"Note: {d.note}"), body))
-        if d.id in photos:
-            data = photos[d.id]
-            try:
-                if not data:
-                    raise ValueError
-                w, h = ImageReader(io.BytesIO(data)).getSize()
-                scale = min(220 / w, 160 / h, 1e9)
-                image = Image(io.BytesIO(data), width=w * scale, height=h * scale)
-                image.hAlign = "LEFT"
-                block += [Spacer(0, 4), image, Spacer(0, 4)]
-            except Exception:  # noqa: BLE001
-                block.append(Paragraph("Proof photo could not be loaded.", error))
-        block.append(Spacer(0, 8))
-        story.append(KeepTogether(block))
+    # Rider details.
+    details = [("Rider", rider_name), ("Email", getattr(rider, "email", "") or "-"), ("Phone", getattr(rider, "phone", "") or "-"),
+               ("Generated", now().strftime("%d %b %Y %H:%M UTC"))]
+    rows = [[Paragraph(f"<font color='{_MUTED}'>{t(k)}</font>", body), Paragraph(t(v), body)] for k, v in details]
+    box = Table(rows, colWidths=[70, 433])
+    box.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), soft), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                             ("LEFTPADDING", (0, 0), (-1, -1), 10), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
+    story += [box, Spacer(0, 14), Paragraph("Summary", heading)]
 
-    doc.build(story)
+    done = summary["delivered"] + summary["failed"]
+    rate = f"{round(summary['delivered'] / done * 100)}%" if done else "-"
+    stat = lambda label, value: [Paragraph(f"<font size=16><b>{t(value)}</b></font>", ParagraphStyle("stat", parent=body, fontSize=16, leading=20)), Paragraph(f"<font color='{_MUTED}'>{t(label)}</font>", cell)]
+    tiles = Table([[stat("Total", summary["total"]), stat("Delivered", summary["delivered"]), stat("Failed", summary["failed"]),
+                    stat("Not completed", summary["pending"]), stat("Success rate", rate)]], colWidths=[100.6] * 5)
+    tiles.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.8, line), ("INNERGRID", (0, 0), (-1, -1), 0.8, line),
+                               ("LEFTPADDING", (0, 0), (-1, -1), 10), ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
+    story.append(tiles)
+    extra = [f"Distance (planned): <b>{t(summary['distanceKm'])} km</b>"]
+    extra.append(f"Route time: <b>{t(summary['routeMinutes'])} min</b>" if summary["routeMinutes"] else "Route time: <b>-</b>")
+    story += [Spacer(0, 8), Paragraph("&nbsp;&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;&nbsp;".join(extra), body), Spacer(0, 6), Paragraph("Stops", heading)]
+
+    def when_of(d: Any) -> str:
+        w = d.deliveredAt or d.failedAt
+        return iso(w).replace("T", " ")[:16] + " UTC" if w else "-"
+
+    if compact:
+        head = ["Date", "Parcel", "Address", "Status", "Time"]
+        data = [[Paragraph(f"<b>{h}</b>", cell) for h in head]]
+        for d in deliveries:
+            data.append([Paragraph(t(d.serviceDate), cell), Paragraph(t(d.trackingId or "-"), cell), Paragraph(t(d.addressRaw), cell),
+                         Paragraph(t(str(d.status).replace("_", " ").title()), cell), Paragraph(t(when_of(d)), cell)])
+        table = Table(data, colWidths=[62, 52, 239, 56, 94], repeatRows=1)
+        table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), soft), ("LINEBELOW", (0, 0), (-1, -1), 0.5, line), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                   ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
+        story.append(table)
+    else:
+        for index, d in enumerate(deliveries):
+            status = str(d.status)
+            block: list = [HRFlowable(width="100%", thickness=0.5, color=line, spaceAfter=6),
+                           Paragraph(t(f"{index + 1}. {f'Parcel {d.trackingId}' if d.trackingId else 'Stop'} - {status.upper().replace('_', ' ', 1)}"), bold)]
+            customer = "  ".join(x for x in [d.customerName, f"({d.customerPhone})" if d.customerPhone else ""] if x)
+            if customer:
+                block.append(Paragraph(t(f"Customer: {customer}"), body))
+            block.append(Paragraph(t(f"Address: {d.addressRaw}"), body))
+            when = d.deliveredAt or d.failedAt
+            if when:
+                block.append(Paragraph(t(f"{'Delivered' if status == 'delivered' else 'Failed'} at: {iso(when).replace('T', ' ')[:19]} UTC"), body))
+            if d.failureReason:
+                reason = LABEL.get(str(d.failureReason), str(d.failureReason))
+                block.append(Paragraph(t(f"Failure reason: {reason}{f' - {d.failureNote}' if d.failureNote else ''}"), body))
+            if d.note:
+                block.append(Paragraph(t(f"Note: {d.note}"), body))
+            if d.id in photos:
+                data = photos[d.id]
+                try:
+                    if not data:
+                        raise ValueError
+                    w, h = ImageReader(io.BytesIO(data)).getSize()
+                    scale = min(220 / w, 160 / h, 1e9)
+                    image = Image(io.BytesIO(data), width=w * scale, height=h * scale)
+                    image.hAlign = "LEFT"
+                    block += [Spacer(0, 4), image, Spacer(0, 4)]
+                except Exception:  # noqa: BLE001
+                    block.append(Paragraph("Proof photo could not be loaded.", error))
+            block.append(Spacer(0, 8))
+            story.append(KeepTogether(block))
+
+    doc.build(story, canvasmaker=Numbered)
     return buffer.getvalue()
+
+
+def _pretty_day(key: str) -> str:
+    import datetime as _dt
+    try:
+        return _dt.date.fromisoformat(key).strftime("%a %d %b %Y")
+    except ValueError:
+        return key
 
 
 def _by_route_order(d: Any):
@@ -148,7 +249,8 @@ async def _render_and_save(actor: dict, date: str, deliveries: list) -> Any:
                     photos[d.id] = await storage.read(d.proofPhotoKey)
                 except Exception:  # noqa: BLE001
                     photos[d.id] = None
-    pdf = await asyncio.to_thread(_render_pdf, rider_name=rider.fullName, date=date, summary=summary, deliveries=deliveries, photos=photos)
+    pdf = await asyncio.to_thread(_render_pdf, rider=rider, title="Daily delivery report", period=_pretty_day(date), summary=summary,
+                                  deliveries=deliveries, photos=photos, platform=settings.get("platform"))
     file_key = await storage.save(pdf, "reports", "pdf")
 
     data = {"summary": as_json(summary), "fileKey": file_key, "fileSize": len(pdf), "generatedAt": now()}
@@ -182,3 +284,36 @@ async def find_visible(actor: dict, report_id: str) -> Any:
 async def list_mine(actor: dict, limit: int = 60) -> list[dict]:
     reports = await db.report.find_many(where={"riderId": actor["id"]}, order=[{"date": "desc"}, {"id": "desc"}], take=limit)
     return [serialize_report(r) for r in reports]
+
+
+async def generate_range(actor: dict, start: str, end: str) -> dict:
+    """A PDF for a week or a month (any span up to 93 days): the rider's stops from `start` to `end`, as a compact table.
+    Nothing is stored in the reports list; the file is returned as a signed link."""
+    import datetime as _dt
+    if actor["role"] != "rider":
+        raise forbidden("Only riders generate reports")
+    try:
+        a, b = _dt.date.fromisoformat(start), _dt.date.fromisoformat(end)
+    except ValueError:
+        raise unprocessable("Choose a valid period", "INVALID_PERIOD") from None
+    if b < a or (b - a).days > 92:
+        raise unprocessable("Choose a period of up to 3 months", "INVALID_PERIOD")
+    deliveries = sorted(await db.delivery.find_many(where={"riderId": actor["id"], "serviceDate": {"gte": start, "lte": end}}),
+                        key=lambda d: (d.serviceDate, *_by_route_order(d)))
+    label = f"{a.strftime('%a %d %b')} - {b.strftime('%a %d %b %Y')}"
+    if not deliveries:
+        raise unprocessable(f"You have no deliveries between {label}, so there is nothing to export.", "NO_DELIVERIES")
+    rider, routes, settings = await asyncio.gather(
+        db.user.find_unique(where={"id": actor["id"]}),
+        db.route.find_many(where={"riderId": actor["id"], "serviceDate": {"gte": start, "lte": end}, "status": {"in": ["completed", "active"]}}),
+        get_settings(),
+    )
+    summary = summarize(deliveries)
+    summary["distanceKm"] = round(sum(r.distanceKm or 0 for r in routes), 1)
+    summary["routeMinutes"] = sum(max(1, round((r.completedAt - r.startedAt).total_seconds() / 60)) for r in routes if r.startedAt and r.completedAt) or None
+    kind = "Weekly" if (b - a).days <= 7 else "Monthly" if (b - a).days <= 31 else "Period"
+    pdf = await asyncio.to_thread(_render_pdf, rider=rider, title=f"{kind} delivery report", period=label, summary=summary,
+                                  deliveries=deliveries, photos={}, platform=settings.get("platform"), compact=True)
+    file_key = await storage.save(pdf, "reports", "pdf")
+    return {"from": start, "to": end, "summary": summary, "fileSize": len(pdf), "generatedAt": now(),
+            "downloadUrl": sign_file_url(file_key, download=True), "viewUrl": sign_file_url(file_key)}

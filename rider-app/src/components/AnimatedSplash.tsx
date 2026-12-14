@@ -70,7 +70,7 @@ export default function AnimatedSplash({ ready, onFinish }: { ready: boolean; on
       // The native splash stays up until this first frame is on screen, so there is no flash in between.
       onLayout={() => { void SplashScreen.hideAsync(); }}
     >
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <Animated.View style={[s.center, { transform: [{ translateY: intro.interpolate({ inputRange: [0, 1], outputRange: [0, -40] }) }] }]}>
         <Animated.Image source={require('../../assets/splash-mark.png')} style={{ width: MARK, height: MARK }} resizeMode="contain" />
         <Animated.Text style={[s.word, fadeUp(word)]}>Routify</Animated.Text>

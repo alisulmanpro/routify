@@ -70,7 +70,7 @@ export default function History() {
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <SectionList
         sections={sections}
         keyExtractor={(r) => r.id}

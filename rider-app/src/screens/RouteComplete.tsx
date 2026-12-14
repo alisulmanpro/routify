@@ -37,7 +37,7 @@ export default function RouteComplete({ routeId }: { routeId: string }) {
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <FlashList
         data={failed}
         keyExtractor={(stop) => stop.delivery.id}

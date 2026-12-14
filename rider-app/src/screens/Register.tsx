@@ -92,7 +92,7 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-        <StatusBar style="dark" />
+        <StatusBar style={c.statusBar} />
         <KeyboardAwareScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: 64, paddingBottom: 16 }} keyboardShouldPersistTaps="handled" footer={
           <Pressable accessibilityRole="button" onPress={onGoLogin} style={{ alignItems: 'center', paddingVertical: 12 }}>
             <Text style={{ color: c.textSecondary, fontSize: 15 }}>Already have an account?  <Text style={{ color: c.link, fontWeight: '600' }}>Sign in</Text></Text>

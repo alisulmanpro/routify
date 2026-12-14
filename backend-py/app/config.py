@@ -131,6 +131,7 @@ class Settings:
     LOG_SHIP_URL: str
     LOG_SHIP_TOKEN: str
     ALERT_WEBHOOK_URL: str
+    WEBSITE_URL: str
     EXPO_PUSH_ACCESS_TOKEN: str
     PUSH_ENABLED: bool
     ALERT_ERROR_RATE: float
@@ -287,6 +288,8 @@ def load_settings() -> Settings:
         LOG_SHIP_TOKEN=_str("LOG_SHIP_TOKEN") or "",
         # Alerts (Slack-compatible incoming webhook) and their thresholds; checked every 5 minutes by the worker.
         ALERT_WEBHOOK_URL=_str("ALERT_WEBHOOK_URL") or "",
+        # The public website shown in PDF footers (privacy and support pages live there).
+        WEBSITE_URL=(_str("WEBSITE_URL") or "https://routify-rho.vercel.app").rstrip("/"),
         # Push notifications through Expo's push service (it talks to Apple and Google). The access token is only needed when
         # "Enhanced push security" is on in the Expo project. NODE_ENV=test never sends.
         EXPO_PUSH_ACCESS_TOKEN=_str("EXPO_PUSH_ACCESS_TOKEN") or "",

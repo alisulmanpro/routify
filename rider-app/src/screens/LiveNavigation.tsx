@@ -159,13 +159,13 @@ export default function LiveNavigation() {
   // the last stop there opens Route complete. Coming back here reloads the route.
   const finishStop = (step: 'proof' | 'fail') => { if (current) { setGuidance(null); navigate('DeliveryDetail', { id: current.delivery.id, step }); } };
 
-  if (loading) return <Screen style={{ backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}><StatusBar style="dark" /><ActivityIndicator color={c.ink} /></Screen>;
+  if (loading) return <Screen style={{ backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}><StatusBar style={c.statusBar} /><ActivityIndicator color={c.ink} /></Screen>;
   if (!route || route.status !== 'active' || !current) {
     // Finished routes have their own summary; otherwise there is nothing to navigate.
     const finished = route && route.status !== 'planned' && !current;
     return (
       <Screen style={{ backgroundColor: c.background, padding: 24, justifyContent: 'center' }}>
-        <StatusBar style="dark" />
+        <StatusBar style={c.statusBar} />
         <LightError text={error} />
         <View style={{ alignItems: 'center' }}>
           <MaterialCommunityIcons name={finished ? 'flag-checkered' : 'navigation-variant-outline'} size={48} color={c.placeholder} />
@@ -184,7 +184,7 @@ export default function LiveNavigation() {
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       {navSheet}
       <View style={{ flex: 1 }}>
         <GoogleRouteMap light stops={mapStops} maxStops={25} position={position} path={live?.path ?? []} order={target ? [target] : []} follow={!!position} heading={heading} style={{ height: '100%' }} />
@@ -259,10 +259,10 @@ export default function LiveNavigation() {
 
 const s = StyleSheet.create({
   topRow: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  pill: { paddingHorizontal: 18, height: 44, borderRadius: 22, backgroundColor: '#fff', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
+  pill: { paddingHorizontal: 18, height: 44, borderRadius: 22, backgroundColor: c.surface, justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
   pillText: { color: c.text, fontSize: 16, fontWeight: '700' },
-  round: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
-  banner: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 18, backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 5 },
+  round: { width: 48, height: 48, borderRadius: 24, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
+  banner: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 18, backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 5 },
   turnIcon: { width: 46, height: 46, borderRadius: 12, backgroundColor: c.link, alignItems: 'center', justifyContent: 'center' },
   turnDistance: { color: c.text, fontSize: 18, fontWeight: '800' },
   turnText: { color: c.textLabel, fontSize: 15, fontWeight: '500' },

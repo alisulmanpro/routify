@@ -302,13 +302,13 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
   }, [ordered, unmapped, finished, legKey]);
 
   if (loading) {
-    return <Screen style={{ backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}><StatusBar style="dark" /><ActivityIndicator color={c.ink} /></Screen>;
+    return <Screen style={{ backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}><StatusBar style={c.statusBar} /><ActivityIndicator color={c.ink} /></Screen>;
   }
 
   if (!route) {
     return (
       <Screen style={{ backgroundColor: c.background, padding: 24, justifyContent: 'center' }}>
-        <StatusBar style="dark" />
+        <StatusBar style={c.statusBar} />
         <LightError text={error} />
         <View style={{ alignItems: 'center' }}>
           <MaterialCommunityIcons name="map-marker-path" size={48} color={c.placeholder} />
@@ -334,7 +334,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       {navSheet}
       <View style={{ flex: 1 }}>
       <FlashList
@@ -562,7 +562,7 @@ const DOT = 26;
 const s = StyleSheet.create({
   mapEmpty: { alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: c.soft },
   muted: { color: c.textSecondary, fontSize: 14 },
-  back: { position: 'absolute', left: 20, width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
+  back: { position: 'absolute', left: 20, width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
   sheet: { marginTop: -24, backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 24, paddingTop: 10, paddingBottom: 28 },
   // The sheet's rows and its bottom padding, now that the stops are list rows under the sheet's header.
   sheetRow: { backgroundColor: c.surface, paddingHorizontal: 24 },
@@ -587,6 +587,6 @@ const s = StyleSheet.create({
   navBtn: { backgroundColor: c.ink, borderColor: c.ink },
   section: { color: c.textSecondary, fontSize: 13, fontWeight: '600', letterSpacing: 1, textTransform: 'uppercase', marginTop: 20, marginBottom: 6 },
   pinBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: 6, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: c.linkBg },
-  pinBar: { position: 'absolute', left: 16, right: 16, bottom: 36, padding: 16, borderRadius: 20, backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+  pinBar: { position: 'absolute', left: 16, right: 16, bottom: 36, padding: 16, borderRadius: 20, backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
   openBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 10, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border },
 });

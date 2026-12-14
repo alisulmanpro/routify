@@ -1,12 +1,12 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, DevSettings, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import * as Updates from 'expo-updates';
 import { AppTextInput } from '../components/AppTextInput';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import Constants from 'expo-constants';
 import { useAuth } from '../lib/auth';
-import { get, patch, post, setTokens, ApiRequestError } from '../lib/api';
-import type { PublicConfig } from '../lib/types';
+import { patch, post, setTokens, ApiRequestError } from '../lib/api';
 import { Screen } from '../components/Kit';
 import { KeyboardAwareScrollView, useRevealOnFocus } from '../components/KeyboardAware';
 import { LightButton, LightError } from '../components/LightKit';
@@ -15,6 +15,9 @@ import { light as c, lightRadius as lr } from '../lib/theme';
 import { useNav } from '../lib/nav';
 import { useServiceArea } from '../lib/serviceArea';
 import { NavAppSheet } from '../components/NavAppSheet';
+import { OptionSheet, SheetOption } from '../components/OptionSheet';
+import { PRIVACY_URL, SUPPORT_URL, openWebsite } from '../lib/website';
+import { saveThemeMode, themeMode, THEME_LABEL, type ThemeMode } from '../lib/themeMode';
 import { loadNavPreference, NAV_APP_LABEL, saveNavPreference, type NavPreference } from '../lib/navApps';
 import { setPrefs, usePrefs } from '../lib/prefs';
 
@@ -22,50 +25,37 @@ type IonName = ComponentProps<typeof Ionicons>['name'];
 
 /**
  * Account (design_pref "Account"): profile (editable), settings (navigation app, units, scan vibration), support (help,
- * contact) and about. Appearance is shown but fixed to Light: the app has no dark theme yet.
+ * contact) and about. Units, Appearance, Delivery area and Help open as sheets; Support and Privacy open the website.
  */
 export default function Account() {
   const { user, logout, refreshProfile } = useAuth();
   const { navigate } = useNav();
-  const [error, setError] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [saving, setSaving] = useState(false);
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '' });
-  const [cityInput, setCityInput] = useState('');
-  const [detecting, setDetecting] = useState(false);
-  const { checkNow } = useServiceArea();
-  const [open, setOpen] = useState<'area' | 'password' | 'help' | null>(null);
+  const { openPicker } = useServiceArea();
+  const [open, setOpen] = useState<'password' | null>(null);
+  const [sheet, setSheet] = useState<'units' | 'appearance' | 'help' | null>(null);
   const [editing, setEditing] = useState(false);
   const [profile, setProfile] = useState({ fullName: '', phone: '' });
   const [profileError, setProfileError] = useState('');
   const { units, scanFeedback } = usePrefs();
-  const [config, setConfig] = useState<PublicConfig | null>(null);
   const [navPref, setNavPref] = useState<NavPreference>('ask');
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => { void loadNavPreference().then(setNavPref); }, []);
   const chooseNav = (pref: NavPreference) => { setNavPref(pref); setNavOpen(false); void saveNavPreference(pref); };
-  useEffect(() => { get<PublicConfig>('/config').then((res) => setConfig(res.data)).catch(() => {}); }, []);
 
   if (!user) return null;
 
-  const updateField = async (patchBody: Record<string, unknown>) => {
-    setSaving(true);
-    setError('');
-    try { await patch('/auth/me', patchBody); await refreshProfile(); }
-    catch (err) { setError(err instanceof ApiRequestError ? err.message : 'Could not save'); }
-    finally { setSaving(false); }
-  };
-
-  const saveCity = async () => {
-    const city = cityInput.trim();
-    if (!city) return;
-    await updateField({ city });
-    setCityInput('');
-  };
-
-  const detectCity = async () => {
-    setDetecting(true);
-    try { await checkNow(); } finally { setDetecting(false); }
+  // The theme is read when the app starts, so a change needs a restart to show everywhere.
+  const chooseTheme = (mode: ThemeMode) => {
+    setSheet(null);
+    if (mode === themeMode) return;
+    saveThemeMode(mode);
+    Alert.alert('Restart to apply', `The ${THEME_LABEL[mode].toLowerCase()} appearance is saved. Restart the app to see it everywhere.`, [
+      { text: 'Later', style: 'cancel' },
+      { text: 'Restart now', onPress: () => { Updates.reloadAsync().catch(() => DevSettings.reload()); } },
+    ]);
   };
 
   const changePassword = async () => {
@@ -102,10 +92,9 @@ export default function Account() {
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <KeyboardAwareScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         <Text style={s.title}>Account</Text>
-        <LightError text={error} />
 
         <View style={s.profile}>
           <View style={s.avatar}><Text style={s.avatarText}>{user.fullName.slice(0, 1).toUpperCase()}</Text></View>
@@ -131,21 +120,11 @@ export default function Account() {
 
         <Text style={s.section}>Settings</Text>
         <Row icon="navigate-outline" label="Navigation app" value={NAV_APP_LABEL[navPref]} onPress={() => setNavOpen(true)} first />
-        <Row icon="resize-outline" label="Distance units" value={units === 'km' ? 'Kilometres' : 'Miles'} onPress={() => setPrefs({ units: units === 'km' ? 'mi' : 'km' })} />
+        <Row icon="resize-outline" label="Distance units" value={units === 'km' ? 'Kilometres' : 'Miles'} onPress={() => setSheet('units')} />
         <Row icon="volume-medium-outline" label="Scan vibration" onPress={() => setPrefs({ scanFeedback: !scanFeedback })}
           right={<Switch value={scanFeedback} onValueChange={(v) => setPrefs({ scanFeedback: v })} trackColor={{ true: c.link, false: c.track }} thumbColor="#fff" />} />
-        {/* Not changeable yet: the app only has the light theme. */}
-        <Row icon="sunny-outline" label="Appearance" value="Light" disabled />
-        {/* Not in the design: the existing account settings. */}
-        <Row icon="location-outline" label="Delivery area" value={area?.city || 'Not set'} onPress={() => setOpen(open === 'area' ? null : 'area')} expanded={open === 'area'} />
-        {open === 'area' ? (
-          <View style={s.panel}>
-            <Text style={s.hint}>Customer addresses are searched in this area{area ? ` (${area.source === 'gps' ? 'from your location' : 'set by you'})` : ''}.</Text>
-            <LightButton title="Use my current location" variant="outline" icon={detecting ? undefined : <Ionicons name="navigate-outline" size={20} color={c.text} />} onPress={detectCity} loading={detecting} disabled={saving} style={{ marginTop: 12 }} />
-            <Field placeholder="Or type a city, e.g. Cork" value={cityInput} onChangeText={setCityInput} onSubmit={saveCity} />
-            <LightButton title="Save city" onPress={saveCity} loading={saving && !!cityInput.trim()} disabled={!cityInput.trim() || saving} style={{ marginTop: 10 }} />
-          </View>
-        ) : null}
+        <Row icon="sunny-outline" label="Appearance" value={THEME_LABEL[themeMode]} onPress={() => setSheet('appearance')} />
+        <Row icon="location-outline" label="Delivery area" value={area?.city || 'Not set'} onPress={() => void openPicker()} />
         <Row icon="card-outline" label="Subscription & plans" onPress={() => navigate('SubscriptionScreen')} />
         <Row icon="lock-closed-outline" label="Change password" onPress={() => setOpen(open === 'password' ? null : 'password')} expanded={open === 'password'} />
         {open === 'password' ? (
@@ -158,29 +137,38 @@ export default function Account() {
         ) : null}
 
         <Text style={s.section}>Support</Text>
-        <Row icon="help-circle-outline" label="Help" onPress={() => setOpen(open === 'help' ? null : 'help')} expanded={open === 'help'} first />
-        {open === 'help' ? (
-          <View style={s.panel}>
-            {HELP.map((item) => (
-              <View key={item.q} style={{ marginTop: 14 }}>
-                <Text style={s.helpQ}>{item.q}</Text>
-                <Text style={s.hint}>{item.a}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-        {/* Riders are independent (no manager); this emails the platform's support address. */}
-        <Row icon="chatbubble-outline" label="Contact support" onPress={() => { if (config?.supportEmail) void Linking.openURL(`mailto:${config.supportEmail}`); }} disabled={!config?.supportEmail} />
+        <Row icon="help-circle-outline" label="Help" onPress={() => setSheet('help')} first />
+        <Row icon="chatbubble-outline" label="Contact support" onPress={() => void openWebsite(SUPPORT_URL)} />
 
         <Text style={s.section}>About</Text>
         <Row icon="information-circle-outline" label="Version" value={version || '—'} first />
-        <Row icon="shield-outline" label="Privacy" onPress={() => { if (config?.privacyUrl) void Linking.openURL(config.privacyUrl); }} disabled={!config?.privacyUrl} />
+        <Row icon="shield-outline" label="Privacy" onPress={() => void openWebsite(PRIVACY_URL)} />
 
         <Pressable accessibilityRole="button" onPress={logout} style={({ pressed }) => [s.signOut, pressed && { opacity: 0.7 }]}>
           <Ionicons name="log-out-outline" size={22} color={c.danger} />
           <Text style={{ color: c.danger, fontSize: 17, fontWeight: '600' }}>Sign out</Text>
         </Pressable>
       </KeyboardAwareScrollView>
+      <OptionSheet visible={sheet === 'units'} title="Distance units" subtitle="Used for route distances and turn-by-turn directions." onClose={() => setSheet(null)}>
+        <SheetOption icon="resize-outline" title="Kilometres" hint="km and metres" selected={units === 'km'} onPress={() => { setPrefs({ units: 'km' }); setSheet(null); }} />
+        <SheetOption icon="resize-outline" title="Miles" hint="mi and feet" selected={units === 'mi'} onPress={() => { setPrefs({ units: 'mi' }); setSheet(null); }} />
+      </OptionSheet>
+      <OptionSheet visible={sheet === 'appearance'} title="Appearance" subtitle="Applies after the app restarts." onClose={() => setSheet(null)}>
+        <SheetOption icon="phone-portrait-outline" title="System" hint="Follow your phone's setting" selected={themeMode === 'system'} onPress={() => chooseTheme('system')} />
+        <SheetOption icon="sunny-outline" title="Light" selected={themeMode === 'light'} onPress={() => chooseTheme('light')} />
+        <SheetOption icon="moon-outline" title="Dark" selected={themeMode === 'dark'} onPress={() => chooseTheme('dark')} />
+      </OptionSheet>
+      <OptionSheet visible={sheet === 'help'} title="Help" subtitle="Answers to common questions." onClose={() => setSheet(null)}>
+        {HELP.map((item) => (
+          <View key={item.q} style={{ marginTop: 14 }}>
+            <Text style={s.helpQ}>{item.q}</Text>
+            <Text style={s.hint}>{item.a}</Text>
+          </View>
+        ))}
+        <Pressable accessibilityRole="button" onPress={() => void openWebsite(SUPPORT_URL)} style={{ marginTop: 20 }}>
+          <Text style={s.link}>Still stuck? Contact support</Text>
+        </Pressable>
+      </OptionSheet>
       <NavAppSheet visible={navOpen} mode="setting" current={navPref} onPick={(app) => chooseNav(app)} onAsk={() => chooseNav('ask')} onClose={() => setNavOpen(false)} />
     </Screen>
   );
