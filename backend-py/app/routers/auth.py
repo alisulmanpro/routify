@@ -11,6 +11,7 @@ from ..errors import AppError, unauthorized
 from ..http import ApiJSONResponse, ok, respond
 from ..middleware import auth_limiter, email_taken_limiter, limit, reset_email_limiter, signup_email_limiter
 from ..services import auth_service as auth
+from ..uploads import PHOTO, receive
 from ..validation import Email, Phone, Schema, Trimmed, validate
 
 router = APIRouter(prefix="/auth")
@@ -218,6 +219,21 @@ async def update_me(request: Request):
     actor = await authenticate(request)
     body = (await validate(request, body=ProfileBody))["body"]
     return respond(await auth.update_profile(actor["id"], body.provided()))
+
+
+@router.post("/me/avatar")
+async def set_avatar(request: Request):
+    actor = await authenticate(request)
+    file = await receive(request, PHOTO)
+    if file is None:
+        raise AppError(400, "UPLOAD_ERROR", "Choose a photo")
+    return respond(await auth.set_avatar(actor["id"], file))
+
+
+@router.delete("/me/avatar")
+async def remove_avatar(request: Request):
+    actor = await authenticate(request)
+    return respond(await auth.set_avatar(actor["id"], None))
 
 
 @router.post("/change-password")

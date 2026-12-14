@@ -1,12 +1,13 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { Alert, DevSettings, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, DevSettings, Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import * as Updates from 'expo-updates';
 import { AppTextInput } from '../components/AppTextInput';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import Constants from 'expo-constants';
 import { useAuth } from '../lib/auth';
-import { patch, post, setTokens, ApiRequestError } from '../lib/api';
+import { del, fileUrl, patch, post, postFile, setTokens, ApiRequestError } from '../lib/api';
 import { Screen } from '../components/Kit';
 import { KeyboardAwareScrollView, useRevealOnFocus } from '../components/KeyboardAware';
 import { LightButton, LightError } from '../components/LightKit';
@@ -35,8 +36,8 @@ export default function Account() {
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '' });
   const { openPicker } = useServiceArea();
   const [open, setOpen] = useState<'password' | null>(null);
-  const [sheet, setSheet] = useState<'units' | 'appearance' | 'help' | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [sheet, setSheet] = useState<'units' | 'appearance' | 'help' | 'edit' | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [profile, setProfile] = useState({ fullName: '', phone: '' });
   const [profileError, setProfileError] = useState('');
   const { units, scanFeedback } = usePrefs();
@@ -72,7 +73,7 @@ export default function Account() {
     finally { setSaving(false); }
   };
 
-  const startEdit = () => { setProfile({ fullName: user.fullName, phone: user.phone || '' }); setProfileError(''); setEditing(true); };
+  const startEdit = () => { setProfile({ fullName: user.fullName, phone: user.phone || '' }); setProfileError(''); setSheet('edit'); };
   const saveProfile = async () => {
     const fullName = profile.fullName.trim();
     const phone = profile.phone.trim();
@@ -82,9 +83,33 @@ export default function Account() {
     try {
       await patch('/auth/me', { fullName, phone: phone || null });
       await refreshProfile();
-      setEditing(false);
+      setSheet(null);
     } catch (err) { setProfileError(err instanceof ApiRequestError ? err.message : 'Could not save your details. Check your connection and try again.'); }
     finally { setSaving(false); }
+  };
+
+  // Profile picture: cropped square on the phone, then uploaded at once (no Save needed).
+  const pickPhoto = async (fromCamera: boolean) => {
+    setProfileError('');
+    try {
+      const perm = fromCamera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) { setProfileError(fromCamera ? 'Allow camera access in your phone settings to take a photo.' : 'Allow photo access in your phone settings to choose a picture.'); return; }
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.6 };
+      const result = fromCamera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      if (result.canceled || !result.assets?.[0]) return;
+      setPhotoBusy(true);
+      const asset = result.assets[0];
+      await postFile('/auth/me/avatar', asset.uri, 'photo', asset.mimeType === 'image/png' ? 'image/png' : 'image/jpeg');
+      await refreshProfile();
+    } catch (err) { setProfileError(err instanceof ApiRequestError ? err.message : 'Could not upload the photo. Check your connection and try again.'); }
+    finally { setPhotoBusy(false); }
+  };
+  const removePhoto = async () => {
+    setPhotoBusy(true);
+    setProfileError('');
+    try { await del('/auth/me/avatar'); await refreshProfile(); }
+    catch (err) { setProfileError(err instanceof ApiRequestError ? err.message : 'Could not remove the photo.'); }
+    finally { setPhotoBusy(false); }
   };
 
   const area = user.serviceArea;
@@ -97,27 +122,17 @@ export default function Account() {
         <Text style={s.title}>Account</Text>
 
         <View style={s.profile}>
-          <View style={s.avatar}><Text style={s.avatarText}>{user.fullName.slice(0, 1).toUpperCase()}</Text></View>
+          <Avatar user={user} size={64} />
           <View style={{ flex: 1, marginLeft: 16 }}>
             <Text style={s.name} numberOfLines={1}>{user.fullName}</Text>
             <Text style={s.role} numberOfLines={1}>Rider{area ? ` · ${area.city}` : ''}</Text>
             {/* Not in the design: the sign-in email (and phone), as before. */}
             <Text style={s.email} numberOfLines={1}>{user.email}{user.phone ? ` · ${user.phone}` : ''}</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={editing ? 'Cancel editing your details' : 'Edit your details'} onPress={() => (editing ? setEditing(false) : startEdit())} hitSlop={12}>
-            <Text style={s.link}>{editing ? 'Cancel' : 'Edit'}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Edit your name and profile picture" onPress={startEdit} hitSlop={12}>
+            <Text style={s.link}>Edit</Text>
           </Pressable>
         </View>
-        {editing ? (
-          <View style={s.panel}>
-            <Field placeholder="Full name" value={profile.fullName} onChangeText={(v) => setProfile({ ...profile, fullName: v })} autofill={AUTOFILL.name} />
-            <Field placeholder="Phone (optional)" value={profile.phone} onChangeText={(v) => setProfile({ ...profile, phone: v })} onSubmit={saveProfile} keyboardType="phone-pad" />
-            <Text style={s.hint}>Your sign-in email ({user.email}) cannot be changed here.</Text>
-            <LightError text={profileError} />
-            <LightButton title="Save" onPress={saveProfile} loading={saving} disabled={profile.fullName.trim().length < 2} style={{ marginTop: profileError ? 0 : 10 }} />
-          </View>
-        ) : null}
-
         <Text style={s.section}>Settings</Text>
         <Row icon="navigate-outline" label="Navigation app" value={NAV_APP_LABEL[navPref]} onPress={() => setNavOpen(true)} first />
         <Row icon="resize-outline" label="Distance units" value={units === 'km' ? 'Kilometres' : 'Miles'} onPress={() => setSheet('units')} />
@@ -149,6 +164,32 @@ export default function Account() {
           <Text style={{ color: c.danger, fontSize: 17, fontWeight: '600' }}>Sign out</Text>
         </Pressable>
       </KeyboardAwareScrollView>
+      <OptionSheet visible={sheet === 'edit'} title="Edit profile" subtitle="Your name and picture." onClose={() => setSheet(null)}>
+        <View style={{ alignItems: 'center', marginTop: 14 }}>
+          <Avatar user={user} size={96} />
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <Pressable accessibilityRole="button" onPress={() => void pickPhoto(false)} disabled={photoBusy} style={({ pressed }) => [s.chip, pressed && { opacity: 0.8 }]}>
+              <Ionicons name="images-outline" size={18} color={c.text} /><Text style={s.chipText}>Choose photo</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => void pickPhoto(true)} disabled={photoBusy} style={({ pressed }) => [s.chip, pressed && { opacity: 0.8 }]}>
+              <Ionicons name="camera-outline" size={18} color={c.text} /><Text style={s.chipText}>Take photo</Text>
+            </Pressable>
+            {user.avatarUrl ? (
+              <Pressable accessibilityRole="button" onPress={() => void removePhoto()} disabled={photoBusy} style={({ pressed }) => [s.chip, pressed && { opacity: 0.8 }]}>
+                <Ionicons name="trash-outline" size={18} color={c.danger} /><Text style={[s.chipText, { color: c.danger }]}>Remove</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {photoBusy ? <Text style={[s.hint, { marginTop: 8 }]}>Updating photo…</Text> : null}
+        </View>
+        <View style={{ marginTop: 12 }}>
+          <Field placeholder="Full name" value={profile.fullName} onChangeText={(v) => setProfile({ ...profile, fullName: v })} autofill={AUTOFILL.name} />
+          <Field placeholder="Phone (optional)" value={profile.phone} onChangeText={(v) => setProfile({ ...profile, phone: v })} onSubmit={saveProfile} keyboardType="phone-pad" />
+          <Text style={[s.hint, { marginTop: 10 }]}>Your sign-in email ({user.email}) cannot be changed here.</Text>
+          <LightError text={profileError} />
+          <LightButton title="Save" onPress={saveProfile} loading={saving} disabled={profile.fullName.trim().length < 2 || photoBusy} style={{ marginTop: profileError ? 0 : 12 }} />
+        </View>
+      </OptionSheet>
       <OptionSheet visible={sheet === 'units'} title="Distance units" subtitle="Used for route distances and turn-by-turn directions." onClose={() => setSheet(null)}>
         <SheetOption icon="resize-outline" title="Kilometres" hint="km and metres" selected={units === 'km'} onPress={() => { setPrefs({ units: 'km' }); setSheet(null); }} />
         <SheetOption icon="resize-outline" title="Miles" hint="mi and feet" selected={units === 'mi'} onPress={() => { setPrefs({ units: 'mi' }); setSheet(null); }} />
@@ -199,6 +240,12 @@ function Row({ icon, label, value, right, onPress, disabled, first, expanded }: 
   );
 }
 
+function Avatar({ user, size }: { user: { fullName: string; avatarUrl?: string | null }; size: number }) {
+  const box = { width: size, height: size, borderRadius: size / 2 };
+  if (user.avatarUrl) return <Image source={{ uri: fileUrl(user.avatarUrl) }} style={[box, { backgroundColor: c.linkBg }]} accessibilityLabel="Profile picture" />;
+  return <View style={[s.avatar, box]}><Text style={[s.avatarText, { fontSize: size * 0.4 }]}>{user.fullName.slice(0, 1).toUpperCase()}</Text></View>;
+}
+
 function Field({ placeholder, value, onChangeText, onSubmit, secure, autofill, keyboardType }: {
   placeholder: string; value: string; onChangeText: (v: string) => void; onSubmit?: () => void; secure?: boolean; autofill?: object; keyboardType?: 'default' | 'phone-pad';
 }) {
@@ -219,6 +266,8 @@ const s = StyleSheet.create({
   role: { color: c.textSecondary, fontSize: 15, marginTop: 3 },
   email: { color: c.placeholder, fontSize: 13, marginTop: 2 },
   link: { color: c.link, fontSize: 16, fontWeight: '600' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, backgroundColor: c.soft },
+  chipText: { color: c.text, fontSize: 14, fontWeight: '600' },
   helpQ: { color: c.text, fontSize: 15, fontWeight: '600', marginBottom: 3 },
   section: { color: c.textSecondary, fontSize: 15, fontWeight: '600', marginTop: 28, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16 },
