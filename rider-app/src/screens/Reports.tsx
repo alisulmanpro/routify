@@ -1,3 +1,4 @@
+import { kmParts, usePrefs } from '../lib/prefs';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,6 +29,7 @@ function periodStart(period: Period) {
  * deliveries per day (week) or per week (month). Daily PDF reports, as before, are below.
  */
 export default function Reports() {
+  const { units } = usePrefs();
   const [period, setPeriod] = useState<Period>('week');
   const [days, setDays] = useState<HistoryDay[] | null>(null);
   const [routes, setRoutes] = useState<Route[]>([]);
@@ -124,7 +126,7 @@ export default function Reports() {
             <View style={s.grid}>
               <Stat value={String(stats.finished)} label="Deliveries" />
               <Stat value={stats.success == null ? '—' : String(stats.success)} unit={stats.success == null ? undefined : '%'} label="Success rate" />
-              <Stat value={String(Math.round(stats.km))} unit="km" label="Distance" />
+              <Stat value={kmParts(stats.km, units)[0]} unit={kmParts(stats.km, units)[1]} label="Distance" />
               <Stat value={hours >= 10 || hours === 0 ? String(Math.round(hours)) : hours.toFixed(1)} unit="h" label="Time on route" />
             </View>
 

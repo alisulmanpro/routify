@@ -1,3 +1,4 @@
+import { formatKm, usePrefs } from '../lib/prefs';
 import { memo, useCallback, useState, type ComponentProps } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
@@ -45,6 +46,7 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
   const [route, setRoute] = useState<Route | null>(null);
   const [reordering, setReordering] = useState(false);
   const existing = !!routeId;
+  const { units } = usePrefs();
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState('');
   const [draftName, setDraftName] = useState(name);
@@ -193,7 +195,7 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
   const type = ROUTE_TYPES.find((t) => t.key === preference) || ROUTE_TYPES[0];
   const routeName = route?.name || draftName || name || 'Route';
   const routeDate = route?.serviceDate || date || '';
-  const km = route && route.distanceKm > 0 ? `${route.distanceKm} km` : '— km';
+  const km = route && route.distanceKm > 0 ? formatKm(route.distanceKm, units) : units === 'mi' ? '— mi' : '— km';
   const time = route && route.durationMin > 0 ? formatMinutes(route.durationMin) : '—';
   const finished = route?.status === 'completed';
   const onOptimise = () => { if (route?.status === 'active') void reorder(); else setTypes(true); };

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useScanTopInset } from './useScanTopInset';
-import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
+import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions, type BarcodeType } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { scanPalette as c, SCRIM, SCRIM_DARK } from './scanTheme';
 import { PButton } from '../Premium';
+import { buzz } from '../../lib/prefs';
 
 // Every symbology the camera supports: labels vary a lot between couriers.
 const BARCODE_TYPES: BarcodeType[] = ['qr', 'code128', 'code39', 'code93', 'ean13', 'ean8', 'upc_a', 'upc_e', 'itf14', 'codabar', 'datamatrix', 'pdf417', 'aztec'];
@@ -37,7 +38,7 @@ function BarcodeBody({ onClose, onResult }: { onClose: () => void; onResult: (pa
     if (candidate.current.value !== raw) { candidate.current = { value: raw, hits: 1 }; return; }
     candidate.current.hits += 1;
     if (candidate.current.hits !== REQUIRED_HITS) return;
-    Vibration.vibrate(30);
+    buzz(30);
     onResult(raw.replace(/\s+/g, '').toUpperCase().slice(0, 80));
   };
 

@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useScanTopInset } from './useScanTopInset';
-import { ActivityIndicator, Linking, Modal, Platform, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
+import { ActivityIndicator, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Camera, useCameraDevice, useCameraPermission, useFrameOutput, type CameraDevice, type CameraOutput, type Frame, type TorchMode } from 'react-native-vision-camera';
 import { useTextRecognition, type TextRecognitionOptions } from 'react-native-vision-camera-ocr-plus';
 import { createSynchronizable, scheduleOnRN } from 'react-native-worklets';
@@ -10,6 +10,7 @@ import { createEircodeVote } from '../../lib/scan/eircodeVote';
 import type { PickedAddress } from '../../lib/scan/photoLines';
 import AddressScan from './AddressScan';
 import { premiumRadius as r } from '../../lib/theme';
+import { buzz } from '../../lib/prefs';
 import { scanPalette as c, SCRIM, SCRIM_DARK, SCRIM_PANEL } from './scanTheme';
 import { PButton } from '../Premium';
 
@@ -158,7 +159,7 @@ function ScannerBody({ onEircode, onTypeInstead, onClose, modeSwitch, onAddressM
     done.current = true;
     setTorch(false);
     setLocked(result.eircode);
-    Vibration.vibrate(40);
+    buzz(40);
     setTimeout(() => onEircodeRef.current(result.eircode), LOCKED_MS);
   }, [vote]);
 

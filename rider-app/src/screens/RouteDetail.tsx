@@ -1,3 +1,4 @@
+import { kmParts, usePrefs } from '../lib/prefs';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,6 +15,7 @@ import { light as c } from '../lib/theme';
 
 /** A finished route from History (design_pref "Route detail"): its map, totals and every stop with the time it was done. */
 export default function RouteDetail({ id }: { id: string }) {
+  const { units } = usePrefs();
   const { navigate, goBack } = useNav();
   const [route, setRoute] = useState<Route | null>(null);
   const [error, setError] = useState('');
@@ -65,7 +67,7 @@ export default function RouteDetail({ id }: { id: string }) {
             <View style={s.stats}>
               <Stat value={String(route.summary.delivered)} label="Delivered" color={c.success} />
               <Stat value={String(route.summary.failed)} label="Failed" color={route.summary.failed ? c.danger : c.text} />
-              <Stat value={route.distanceKm > 0 ? String(Math.round(route.distanceKm)) : '—'} unit={route.distanceKm > 0 ? 'km' : undefined} label="Distance" />
+              <Stat value={route.distanceKm > 0 ? kmParts(route.distanceKm, units)[0] : '—'} unit={route.distanceKm > 0 ? kmParts(route.distanceKm, units)[1] : undefined} label="Distance" />
               <View style={{ flex: 1 }}>
                 <Text style={s.statValue} numberOfLines={1} adjustsFontSizeToFit>
                   {minutes == null ? '—' : <>{minutes >= 60 ? <>{Math.floor(minutes / 60)}<Text style={s.unit}>h </Text></> : null}{minutes % 60}<Text style={s.unit}>m</Text></>}

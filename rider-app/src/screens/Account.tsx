@@ -16,12 +16,13 @@ import { useNav } from '../lib/nav';
 import { useServiceArea } from '../lib/serviceArea';
 import { NavAppSheet } from '../components/NavAppSheet';
 import { loadNavPreference, NAV_APP_LABEL, saveNavPreference, type NavPreference } from '../lib/navApps';
+import { setPrefs, usePrefs } from '../lib/prefs';
 
 type IonName = ComponentProps<typeof Ionicons>['name'];
 
 /**
- * Account (design_pref "Account"): profile, settings, support and about. Rows the app has nothing behind yet are shown
- * disabled; the existing account features (plan, delivery area, password, sign out) keep their own rows.
+ * Account (design_pref "Account"): profile (editable), settings (navigation app, units, scan vibration), support (help,
+ * contact) and about. Appearance is shown but fixed to Light: the app has no dark theme yet.
  */
 export default function Account() {
   const { user, logout, refreshProfile } = useAuth();
@@ -33,7 +34,11 @@ export default function Account() {
   const [cityInput, setCityInput] = useState('');
   const [detecting, setDetecting] = useState(false);
   const { checkNow } = useServiceArea();
-  const [open, setOpen] = useState<'area' | 'password' | null>(null);
+  const [open, setOpen] = useState<'area' | 'password' | 'help' | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [profile, setProfile] = useState({ fullName: '', phone: '' });
+  const [profileError, setProfileError] = useState('');
+  const { units, scanFeedback } = usePrefs();
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [navPref, setNavPref] = useState<NavPreference>('ask');
   const [navOpen, setNavOpen] = useState(false);
@@ -77,6 +82,21 @@ export default function Account() {
     finally { setSaving(false); }
   };
 
+  const startEdit = () => { setProfile({ fullName: user.fullName, phone: user.phone || '' }); setProfileError(''); setEditing(true); };
+  const saveProfile = async () => {
+    const fullName = profile.fullName.trim();
+    const phone = profile.phone.trim();
+    if (fullName.length < 2) { setProfileError('Enter your name (at least 2 letters).'); return; }
+    setSaving(true);
+    setProfileError('');
+    try {
+      await patch('/auth/me', { fullName, phone: phone || null });
+      await refreshProfile();
+      setEditing(false);
+    } catch (err) { setProfileError(err instanceof ApiRequestError ? err.message : 'Could not save your details. Check your connection and try again.'); }
+    finally { setSaving(false); }
+  };
+
   const area = user.serviceArea;
   const version = Constants.expoConfig?.version;
 
@@ -95,15 +115,26 @@ export default function Account() {
             {/* Not in the design: the sign-in email (and phone), as before. */}
             <Text style={s.email} numberOfLines={1}>{user.email}{user.phone ? ` · ${user.phone}` : ''}</Text>
           </View>
-          {/* MISSING: see missing.md — no profile editing screen yet. */}
-          <Text style={[s.link, { opacity: 0.4 }]}>Edit</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={editing ? 'Cancel editing your details' : 'Edit your details'} onPress={() => (editing ? setEditing(false) : startEdit())} hitSlop={12}>
+            <Text style={s.link}>{editing ? 'Cancel' : 'Edit'}</Text>
+          </Pressable>
         </View>
+        {editing ? (
+          <View style={s.panel}>
+            <Field placeholder="Full name" value={profile.fullName} onChangeText={(v) => setProfile({ ...profile, fullName: v })} autofill={AUTOFILL.name} />
+            <Field placeholder="Phone (optional)" value={profile.phone} onChangeText={(v) => setProfile({ ...profile, phone: v })} onSubmit={saveProfile} keyboardType="phone-pad" />
+            <Text style={s.hint}>Your sign-in email ({user.email}) cannot be changed here.</Text>
+            <LightError text={profileError} />
+            <LightButton title="Save" onPress={saveProfile} loading={saving} disabled={profile.fullName.trim().length < 2} style={{ marginTop: profileError ? 0 : 10 }} />
+          </View>
+        ) : null}
 
         <Text style={s.section}>Settings</Text>
-        {/* MISSING: see missing.md — there are no unit, sound or theme settings. */}
         <Row icon="navigate-outline" label="Navigation app" value={NAV_APP_LABEL[navPref]} onPress={() => setNavOpen(true)} first />
-        <Row icon="resize-outline" label="Units" value="km" disabled />
-        <Row icon="volume-medium-outline" label="Scan sound & vibration" disabled right={<Switch value disabled trackColor={{ true: c.link, false: c.track }} thumbColor="#fff" />} />
+        <Row icon="resize-outline" label="Distance units" value={units === 'km' ? 'Kilometres' : 'Miles'} onPress={() => setPrefs({ units: units === 'km' ? 'mi' : 'km' })} />
+        <Row icon="volume-medium-outline" label="Scan vibration" onPress={() => setPrefs({ scanFeedback: !scanFeedback })}
+          right={<Switch value={scanFeedback} onValueChange={(v) => setPrefs({ scanFeedback: v })} trackColor={{ true: c.link, false: c.track }} thumbColor="#fff" />} />
+        {/* Not changeable yet: the app only has the light theme. */}
         <Row icon="sunny-outline" label="Appearance" value="Light" disabled />
         {/* Not in the design: the existing account settings. */}
         <Row icon="location-outline" label="Delivery area" value={area?.city || 'Not set'} onPress={() => setOpen(open === 'area' ? null : 'area')} expanded={open === 'area'} />
@@ -127,8 +158,17 @@ export default function Account() {
         ) : null}
 
         <Text style={s.section}>Support</Text>
-        {/* MISSING: see missing.md — no help pages yet. */}
-        <Row icon="help-circle-outline" label="Help" disabled first />
+        <Row icon="help-circle-outline" label="Help" onPress={() => setOpen(open === 'help' ? null : 'help')} expanded={open === 'help'} first />
+        {open === 'help' ? (
+          <View style={s.panel}>
+            {HELP.map((item) => (
+              <View key={item.q} style={{ marginTop: 14 }}>
+                <Text style={s.helpQ}>{item.q}</Text>
+                <Text style={s.hint}>{item.a}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
         {/* Riders are independent (no manager); this emails the platform's support address. */}
         <Row icon="chatbubble-outline" label="Contact support" onPress={() => { if (config?.supportEmail) void Linking.openURL(`mailto:${config.supportEmail}`); }} disabled={!config?.supportEmail} />
 
@@ -146,6 +186,17 @@ export default function Account() {
   );
 }
 
+const HELP: { q: string; a: string }[] = [
+  { q: 'How do I add a route?', a: 'On Home tap New route, pick the day and a name, then add the stops by typing an address or Eircode, scanning a parcel label, speaking it, or importing a file. Review the stops and tap Preview route.' },
+  { q: 'How do I change the order of the stops?', a: 'On Review stops use the arrows beside a stop to move it up or down, or tap Optimise route to let Routify order them.' },
+  { q: 'How do I rename or delete a route?', a: 'Open the route from Home and use Rename or Delete route under the stop list. A route that has started cannot be deleted.' },
+  { q: 'How do I add more stops to a route?', a: 'Open the planned route and tap Add stops. Add the new stops, then review and plan the route again.' },
+  { q: 'Which app gives me directions?', a: 'Choose Google Maps, Waze or Routify map under Settings > Navigation app, or leave it on Ask every time to be asked when you tap Start navigation.' },
+  { q: 'A stop is not found on the map', a: 'Open Review stops, check the address or Eircode, or drop a pin on the map for that stop. Stops marked Approximate location may be a few doors out.' },
+  { q: 'Will my stops be saved if I lose signal?', a: 'Yes. Stops you add offline wait on the phone and are sent when you are back online. The banner on Home shows when something is still waiting.' },
+  { q: 'How do I change my plan or cancel?', a: 'Open Subscription & plans. Free trials and plans are managed through Google Play or the App Store.' },
+];
+
 function Row({ icon, label, value, right, onPress, disabled, first, expanded }: {
   icon: IonName; label: string; value?: string; right?: ReactNode; onPress?: () => void; disabled?: boolean; first?: boolean; expanded?: boolean;
 }) {
@@ -160,13 +211,13 @@ function Row({ icon, label, value, right, onPress, disabled, first, expanded }: 
   );
 }
 
-function Field({ placeholder, value, onChangeText, onSubmit, secure, autofill }: {
-  placeholder: string; value: string; onChangeText: (v: string) => void; onSubmit?: () => void; secure?: boolean; autofill?: object;
+function Field({ placeholder, value, onChangeText, onSubmit, secure, autofill, keyboardType }: {
+  placeholder: string; value: string; onChangeText: (v: string) => void; onSubmit?: () => void; secure?: boolean; autofill?: object; keyboardType?: 'default' | 'phone-pad';
 }) {
   const reveal = useRevealOnFocus();
   return (
     <AppTextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={c.placeholder} style={s.field}
-      secureTextEntry={secure} autoCapitalize={secure ? 'none' : 'words'} autoCorrect={!secure} {...autofill}
+      secureTextEntry={secure} keyboardType={keyboardType} autoCapitalize={secure ? 'none' : 'words'} autoCorrect={!secure} {...autofill}
       returnKeyType="done" onSubmitEditing={onSubmit} onFocus={reveal} />
   );
 }
@@ -180,6 +231,7 @@ const s = StyleSheet.create({
   role: { color: c.textSecondary, fontSize: 15, marginTop: 3 },
   email: { color: c.placeholder, fontSize: 13, marginTop: 2 },
   link: { color: c.link, fontSize: 16, fontWeight: '600' },
+  helpQ: { color: c.text, fontSize: 15, fontWeight: '600', marginBottom: 3 },
   section: { color: c.textSecondary, fontSize: 15, fontWeight: '600', marginTop: 28, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16 },
   divider: { borderTopWidth: 1, borderTopColor: c.border },
