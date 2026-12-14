@@ -30,7 +30,7 @@ export default function Login({ onGoRegister, onForgot }: { onGoRegister: () => 
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-        <StatusBar style="dark" />
+        <StatusBar style={c.statusBar} />
         <KeyboardAwareScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" footer={
           <Pressable accessibilityRole="button" onPress={onGoRegister} style={{ alignItems: 'center', paddingVertical: 12 }}>
             <Text style={{ color: c.textSecondary, fontSize: 15 }}>Don&apos;t have an account?  <Text style={{ color: c.link, fontWeight: '600' }}>Sign up</Text></Text>

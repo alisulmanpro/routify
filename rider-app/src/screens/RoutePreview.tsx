@@ -209,7 +209,7 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <FlashList
         data={stops}
         keyExtractor={(d) => d.id}

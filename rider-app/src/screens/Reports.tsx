@@ -37,6 +37,7 @@ export default function Reports() {
   const [reportDate, setReportDate] = useState(todayKey());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -98,6 +99,20 @@ export default function Reports() {
     catch (err) { setError(err instanceof ApiRequestError ? err.message : 'Could not generate a report for this date.'); }
     finally { setBusy(false); }
   };
+  // Export PDF: the whole week (Monday to Sunday) or month as one branded PDF. The server says when there is nothing to export.
+  const exportPeriod = async () => {
+    const start = periodStart(period);
+    const first = fromDayKey(start);
+    const last = period === 'month' ? new Date(first.getFullYear(), first.getMonth() + 1, 0) : new Date(first.getFullYear(), first.getMonth(), first.getDate() + 6);
+    setExporting(true);
+    setError('');
+    try {
+      const res = await post<{ downloadUrl: string }>('/reports/range', { start, end: toDayKey(last) });
+      await Linking.openURL(fileUrl(res.data.downloadUrl));
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : `Could not export this ${period}'s report. Check your connection and try again.`);
+    } finally { setExporting(false); }
+  };
   const open = (row: ReportRow) => Linking.openURL(fileUrl(row.downloadUrl)).catch(() => setError('Could not open report'));
   const shift = (by: number) => setReportDate((d) => { const x = fromDayKey(d); x.setDate(x.getDate() + by); const k = toDayKey(x); return k > todayKey() ? d : k; });
 
@@ -106,7 +121,7 @@ export default function Reports() {
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 32 }}
         refreshControl={<RefreshControl tintColor={c.ink} colors={[c.ink]} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
@@ -147,8 +162,7 @@ export default function Reports() {
               {stats.bars.map((b) => <Text key={b.key} style={s.barLabel} numberOfLines={1}>{b.label}</Text>)}
             </View>
 
-            {/* MISSING: see missing.md — the server only makes daily PDFs, not one for a week or month. */}
-            <LightButton title="Export PDF" variant="outline" icon={<Ionicons name="download-outline" size={22} color={c.text} />} onPress={() => {}} disabled style={{ marginTop: 28 }} />
+            <LightButton title={`Export ${period} PDF`} variant="outline" icon={<Ionicons name="download-outline" size={22} color={c.text} />} onPress={() => void exportPeriod()} loading={exporting} style={{ marginTop: 28 }} />
 
             {/* Not in the design: the daily PDF reports, as before. */}
             <View style={s.dailyHead}>

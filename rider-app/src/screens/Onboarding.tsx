@@ -70,7 +70,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   if (!steps) {
     return (
       <Screen style={{ backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}>
-        <StatusBar style="dark" />
+        <StatusBar style={c.statusBar} />
         <ActivityIndicator color={c.ink} />
       </Screen>
     );
@@ -79,7 +79,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   const page = PAGES[steps[index]];
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <View style={s.page}>
         {steps.length > 1 ? (
           <View style={s.dots} accessibilityLabel={`Step ${index + 1} of ${steps.length}`}>

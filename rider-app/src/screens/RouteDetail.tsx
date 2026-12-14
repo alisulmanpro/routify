@@ -41,7 +41,7 @@ export default function RouteDetail({ id }: { id: string }) {
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 32 }}>
         <View style={s.header}>
           <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Back" style={{ marginTop: 3 }}>

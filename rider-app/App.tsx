@@ -99,7 +99,7 @@ function ScreenHost() {
   const { current } = useNav();
   const isLight = LIGHT_SCREENS.has(current.name);
   // Several screens stay mounted now, so the status bar follows whichever one is in view.
-  useFocusEffect(useCallback(() => { setStatusBarStyle(isLight ? 'dark' : 'light'); }, [isLight]));
+  useFocusEffect(useCallback(() => { setStatusBarStyle(isLight ? light.statusBar : 'light'); }, [isLight]));
   return (
     <View style={{ flex: 1, backgroundColor: isLight ? light.background : colors.bg, paddingTop: insets.top }}>
       <BackBar />
