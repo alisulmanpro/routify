@@ -32,6 +32,9 @@ async def test_range_report_returns_a_pdf_link_for_the_riders_own_stops(client):
     assert data["summary"]["total"] == 1 and data["viewUrl"] and data["downloadUrl"]
     pdf = await client.get(data["viewUrl"])
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-")
+    # Range PDFs are not listed in the database; remove the file so other tests that compare reports on disk to the database stay true.
+    from app.services import storage_service as storage
+    await storage.remove(data["viewUrl"].split("/api/v1/files/", 1)[1].split("?", 1)[0])
 
     # Another rider's stops are not in this rider's report.
     _, other = await rider(client, "range-other@example.com")
