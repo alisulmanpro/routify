@@ -1,3 +1,4 @@
+import { formatKm, usePrefs, type Units } from '../lib/prefs';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
@@ -55,8 +56,8 @@ const STEP_STATUS: Record<StepKind, { label: string; tone: LightTone }> = {
   upcoming: { label: 'Pending', tone: 'muted' },
 };
 
-const formatLeg = ({ km, min, road }: Leg) => {
-  const distance = km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`;
+const formatLeg = ({ km, min, road }: Leg, units: Units) => {
+  const distance = formatKm(km, units);
   // Straight-line estimates are marked with ~ until the road distance is known.
   return road ? `${distance} · ${Math.max(1, Math.round(min))} min` : `~${distance}`;
 };
@@ -114,6 +115,7 @@ function useRiderPosition() {
 /** Today's route (or the one underway), or the route `routeId` (e.g. tomorrow's, planned the night before). */
 export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: boolean; routeId?: string }) {
   const { navigate, goBack } = useNav();
+  const { units } = usePrefs();
   const openLive = useCallback(() => navigate('LiveNavigation'), [navigate]);
   const { go: goDirections, sheet: navSheet } = useDirections(openLive);
   const insets = useSafeAreaInsets();
@@ -273,7 +275,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
   const openStop = useCallback((stop: Stop) => navigate('DeliveryDetail', { id: stop.delivery.id }), [navigate]);
 
   // The stepper below the map as list rows: only the rows on screen are drawn, and a row redraws only when it changes.
-  const legText = legs.map(formatLeg);
+  const legText = legs.map((leg) => formatLeg(leg, units));
   const legKey = legText.join('|');
   const rows = useMemo<Row[]>(() => {
     const unmappedRows: Row[] = unmapped.map((stop, i) => ({
@@ -323,10 +325,10 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
   const timeLeft = roadNow ? formatMinutes(roadNow.min) : legs.some((l) => l.road) ? formatMinutes(legs.reduce((a, l) => a + l.min, 0)) : route.durationMin > 0 && planned ? formatMinutes(route.durationMin) : '—';
   // Before the start: the whole route, like the design. Underway: what is left. Finished: what was done.
   const stats = route.status === 'completed'
-    ? [{ value: `${route.progress.done}/${route.progress.total}`, label: 'stops done' }, { value: `${route.distanceKm} km`, label: 'distance' }, { value: '—', label: 'remaining' }]
+    ? [{ value: `${route.progress.done}/${route.progress.total}`, label: 'stops done' }, { value: formatKm(route.distanceKm, units), label: 'distance' }, { value: '—', label: 'remaining' }]
     : [
       { value: String(planned ? route.progress.total : total), label: planned ? 'stops' : 'stops left' },
-      { value: `${roadNow ? '' : '~'}${leftKm < 10 ? leftKm.toFixed(1) : Math.round(leftKm)} km`, label: planned ? 'distance' : 'left to drive' },
+      { value: `${roadNow ? '' : '~'}${formatKm(leftKm, units)}`, label: planned ? 'distance' : 'left to drive' },
       { value: timeLeft, label: planned ? 'est. time' : 'remaining' },
     ];
 

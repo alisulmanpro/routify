@@ -1,3 +1,4 @@
+import { formatKm, formatMeters, usePrefs } from '../lib/prefs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -39,7 +40,6 @@ const coordsOf = (stop: Stop): Coordinates | null => {
   return latitude == null || longitude == null ? null : { latitude, longitude };
 };
 const isOpen = (stop: Stop) => stop.delivery.status === 'pending' || stop.delivery.status === 'in_progress';
-const distanceText = (m: number) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`);
 
 /** "Turn left onto High Street" from an OSRM step. */
 function instruction(step: Step | undefined): { text: string; icon: McName } {
@@ -98,6 +98,7 @@ function useLivePosition() {
 // Turn-by-turn guidance to each stop in route order, inside the app.
 export default function LiveNavigation() {
   const { navigate, resetTo } = useNav();
+  const { units } = usePrefs();
   const { go: openDirections, sheet: navSheet } = useDirections();
   const insets = useSafeAreaInsets();
   const { position, anchor, heading, denied } = useLivePosition();
@@ -179,7 +180,7 @@ export default function LiveNavigation() {
   }
 
   const { title, address } = stopCardText(current.delivery);
-  const away = live ? `${live.km < 1 ? `${Math.round(live.km * 1000)} m` : `${live.km.toFixed(1)} km`} · ${formatMinutes(live.min)}` : toTarget != null ? `~${distanceText(toTarget)}` : '';
+  const away = live ? `${formatKm(live.km, units)} · ${formatMinutes(live.min)}` : toTarget != null ? `~${formatMeters(toTarget, units)}` : '';
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
@@ -204,7 +205,7 @@ export default function LiveNavigation() {
           <View style={{ flex: 1 }}>
             {arrived ? <Text style={s.turnText}>You have arrived</Text> : (
               <>
-                {toTurn != null ? <Text style={s.turnDistance}>{distanceText(toTurn)}</Text> : null}
+                {toTurn != null ? <Text style={s.turnDistance}>{formatMeters(toTurn, units)}</Text> : null}
                 <Text style={s.turnText} numberOfLines={2}>{nextTurn.text}</Text>
               </>
             )}

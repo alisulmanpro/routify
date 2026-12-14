@@ -1,3 +1,4 @@
+import { kmParts, usePrefs } from '../lib/prefs';
 import { memo, useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
@@ -16,6 +17,7 @@ import { light as c } from '../lib/theme';
 
 /** Shown once the last stop of a route is delivered or failed (design_pref "Route complete"). */
 export default function RouteComplete({ routeId }: { routeId: string }) {
+  const { units } = usePrefs();
   const { navigate, resetTab, switchTab } = useNav();
   const { user } = useAuth();
   const [route, setRoute] = useState<Route | null>(null);
@@ -52,7 +54,7 @@ export default function RouteComplete({ routeId }: { routeId: string }) {
             <View style={s.stats}>
               <Stat value={String(route.summary.delivered)} label="Delivered" color={c.success} />
               <Stat value={String(route.summary.failed)} label="Failed" color={route.summary.failed ? c.danger : c.text} />
-              <Stat value={route.distanceKm > 0 ? String(Math.round(route.distanceKm)) : '—'} unit={route.distanceKm > 0 ? 'km' : undefined} label="Distance" />
+              <Stat value={route.distanceKm > 0 ? kmParts(route.distanceKm, units)[0] : '—'} unit={route.distanceKm > 0 ? kmParts(route.distanceKm, units)[1] : undefined} label="Distance" />
               {minutes != null ? (
                 <View style={{ flex: 1, alignItems: 'center' }}>
                   <Text style={s.statValue} numberOfLines={1} adjustsFontSizeToFit>

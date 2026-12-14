@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, Vibration, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView, RevealingTextInput } from '../components/KeyboardAware';
@@ -18,6 +18,7 @@ import { get, del, ApiRequestError } from '../lib/api';
 import { getRouteOrigin } from '../lib/location';
 import { checkAddress, createStop, DuplicateStopError } from '../lib/stops';
 import { forgetPendingStop, outboxFor, pendingStops, refusedStops, retryRefusedStops } from '../lib/outbox';
+import { buzz } from '../lib/prefs';
 import { findDuplicate, type Duplicate } from '../lib/duplicates';
 import { NATIVE_BUILD_HINT, loadVoicePanel } from '../lib/optionalNative';
 import { dayLabel, isOnlyEircode, normalizeEircodes } from '../lib/format';
@@ -191,7 +192,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
   const save = async (raw: string, location: Point | null, { normalized, precise = true, duplicateOk = false }: { normalized?: string | null; precise?: boolean; duplicateOk?: boolean } = {}) => {
     const stop = await createStop({ raw, parcel, date, location, normalized, precise, existing: stops, allowDuplicate: duplicateOk });
     setStops((list) => [...list, stop]);
-    Vibration.vibrate(30);
+    buzz(30);
     reset();
   };
 
@@ -442,7 +443,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
       <DuplicatePrompt duplicate={duplicate?.found ?? null} onView={() => duplicate && viewStop(duplicate.found.stop)}
         onAddAnyway={() => { const next = duplicate?.addAnyway; setDuplicate(null); next?.(); }} onCancel={() => setDuplicate(null)} />
       <ConfirmStop eircode={confirming} date={date} near={origin || area} existing={stops}
-        onAdded={(stop) => { setStops((list) => [...list, stop]); Vibration.vibrate(30); }}
+        onAdded={(stop) => { setStops((list) => [...list, stop]); buzz(30); }}
         onRescan={() => { setConfirming(null); openScanner('batch'); }}
         onViewStop={(stop) => { setConfirming(null); viewStop(stop); }}
         onClose={() => setConfirming(null)} />

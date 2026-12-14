@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppTextInput } from '../components/AppTextInput';
 import { StatusBar } from 'expo-status-bar';
+import * as Clipboard from 'expo-clipboard';
 import { KeyboardAwareScrollView, useRevealOnFocus } from '../components/KeyboardAware';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -46,9 +47,16 @@ function savedOnPhone(d: Delivery, status: Delivery['status'], reason?: FailureR
 
 export default function DeliveryDetail({ id, onDone, initialStep }: { id: string; onDone: () => void; initialStep?: 'proof' | 'fail' }) {
   const { goBack, resetTo } = useNav();
+  const [copied, setCopied] = useState(false);
   // Opened straight on Proof of delivery or Failed delivery (from Live Navigation): closing that step goes back there.
   const closeStep = (hide: () => void) => { if (initialStep) goBack(); else hide(); };
   const [delivery, setDelivery] = useState<Delivery | null>(null);
+  const copyParcel = async () => {
+    if (!delivery?.trackingId) return;
+    await Clipboard.setStringAsync(delivery.trackingId);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'deliver' | 'fail' | 'photo' | 'delete' | null>(null);
   const [showFail, setShowFail] = useState(initialStep === 'fail');
@@ -329,10 +337,9 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
         {delivery.trackingId ? (
           <View style={s.parcel}>
             <Text style={s.parcelLabel}>Parcel ID</Text>
-            {/* Long-press to copy. MISSING: see missing.md — no clipboard library for the copy button. */}
             <Text style={s.parcelId} selectable>{delivery.trackingId}</Text>
-            <Pressable disabled accessibilityElementsHidden importantForAccessibility="no-hide-descendants" hitSlop={8} style={{ opacity: 0.35 }}>
-              <Ionicons name="copy-outline" size={22} color={c.link} />
+            <Pressable accessibilityRole="button" accessibilityLabel={copied ? 'Parcel ID copied' : 'Copy parcel ID'} onPress={() => void copyParcel()} hitSlop={10}>
+              <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={22} color={copied ? c.success : c.link} />
             </Pressable>
           </View>
         ) : null}
