@@ -16,8 +16,10 @@ from ..db import db
 from ..errors import AppError, conflict, forbidden, unauthorized, unprocessable, validation_error
 from ..http import now
 from ..ids import new_id
-from ..security import generate_refresh_token, hash_password, hash_password_sync, hash_token, sign_access_token, verify_password
+from ..security import generate_refresh_token, hash_password, hash_password_sync, hash_token, sign_access_token, sign_file_url, verify_password
+from ..uploads import UploadedFile, detect_file_type
 from . import google_auth, jobs
+from . import storage_service as storage
 from .audit_service import audit
 from .geocoding_service import detect_service_area, find_service_area
 from .mailer import send_email, send_in_background
@@ -51,6 +53,8 @@ def serialize_user(u: Any) -> dict:
         "id": u.id, "fullName": u.fullName, "phone": u.phone, "email": u.email, "role": str(u.role),
         "currency": u.currency, "routePreference": str(u.routePreference), "notificationsEnabled": u.notificationsEnabled, "status": str(u.status),
         "serviceArea": service_area_of(u),
+        # A link that works for a week; the app asks for the profile again on every start.
+        "avatarUrl": sign_file_url(getattr(u, "avatarKey", None), ttl=7 * 24 * 3600),
         "createdAt": u.createdAt,
     }
 
@@ -410,6 +414,26 @@ async def update_profile(user_id: str, patch: dict) -> dict:
                 raise validation_error([{"path": "city", "message": 'We could not find that city. Try adding the country, e.g. "Lahore, Pakistan".'}])
             data.update(area_columns(area, "manual"))
     user = await db.user.update(where={"id": user_id}, data=data) if data else await db.user.find_unique(where={"id": user_id})
+    await invalidate_user(user_id)
+    return serialize_user(user)
+
+
+async def set_avatar(user_id: str, file: UploadedFile | None) -> dict:
+    """Saves (or, with no file, removes) the rider's profile picture."""
+    user = await db.user.find_unique(where={"id": user_id})
+    previous = getattr(user, "avatarKey", None)
+    key = None
+    if file is not None:
+        ext = detect_file_type(file.data, ["jpg", "png"])
+        key = await storage.save(file.data, "avatars", ext)
+    try:
+        user = await db.user.update(where={"id": user_id}, data={"avatarKey": key})
+    except Exception:
+        if key:
+            await storage.remove(key)
+        raise
+    if previous:
+        await storage.remove(previous)
     await invalidate_user(user_id)
     return serialize_user(user)
 

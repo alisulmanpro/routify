@@ -22,7 +22,7 @@ from app.services import s3, storage_service
 def local_keys() -> list[str]:
     base = storage_service.root()
     keys = []
-    for kind in ("proofs", "reports"):
+    for kind in ("proofs", "reports", "avatars"):
         folder = base / kind
         if folder.is_dir():
             keys += [f"{kind}/{p.name}" for p in sorted(folder.iterdir()) if p.is_file() and storage_service.KEY_RE.match(f"{kind}/{p.name}")]
