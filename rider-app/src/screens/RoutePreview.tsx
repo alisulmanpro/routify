@@ -201,7 +201,26 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
   const onOptimise = () => { if (route?.status === 'active') void reorder(); else setTypes(true); };
   const pickType = (key: RoutePreference) => {
     setTypes(false);
-    if (existing) { if (key !== preference) void replan(key); } else setPreference(key);
+    if (existing) { if (key !== preference) void replan(key); } else { setPreference(key); void planNow(key); }
+  };
+
+  // Step 3 (draft): picking a type plans the route at once, so the order, distance and time show right away.
+  const planNow = async (key: RoutePreference) => {
+    if (!name || !date || !stops?.length || planning) return;
+    setPlanning(true);
+    setError('');
+    try {
+      const origin = await getRouteOrigin();
+      const built = await post<Route>('/routes/build', { name: draftName || name, date, preference: key, deliveryIds: stops.map((d) => d.id), ...(origin ? { origin } : {}) });
+      void forgetRouteName(date);
+      resetTo('RoutePreview', { routeId: built.data.id });
+    } catch (err) {
+      setError(err instanceof ApiRequestError
+        ? err.code === 'ROUTE_ACTIVE' ? 'Finish your current route first. Your new stops are saved and will be here.' : err.message
+        : 'Could not optimise the route. Check your connection and try again.');
+    } finally {
+      setPlanning(false);
+    }
   };
 
   // Rows only change with these, so the list redraws a row only when it must.
