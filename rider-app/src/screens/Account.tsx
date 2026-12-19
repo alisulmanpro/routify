@@ -17,6 +17,7 @@ import { useNav } from '../lib/nav';
 import { useServiceArea } from '../lib/serviceArea';
 import { NavAppSheet } from '../components/NavAppSheet';
 import { OptionSheet, SheetOption } from '../components/OptionSheet';
+import { ROUTE_TYPES } from './RoutePreview';
 import { PRIVACY_URL, SUPPORT_URL, openWebsite } from '../lib/website';
 import { saveThemeMode, themeMode, THEME_LABEL, type ThemeMode } from '../lib/themeMode';
 import { loadNavPreference, NAV_APP_LABEL, saveNavPreference, type NavPreference } from '../lib/navApps';
@@ -36,7 +37,7 @@ export default function Account() {
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '' });
   const { openPicker } = useServiceArea();
   const [open, setOpen] = useState<'password' | null>(null);
-  const [sheet, setSheet] = useState<'units' | 'appearance' | 'help' | 'edit' | null>(null);
+  const [sheet, setSheet] = useState<'units' | 'route' | 'appearance' | 'help' | 'edit' | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [profile, setProfile] = useState({ fullName: '', phone: '' });
   const [profileError, setProfileError] = useState('');
@@ -136,6 +137,7 @@ export default function Account() {
         <Text style={s.section}>Settings</Text>
         <Row icon="navigate-outline" label="Navigation app" value={NAV_APP_LABEL[navPref]} onPress={() => setNavOpen(true)} first />
         <Row icon="resize-outline" label="Distance units" value={units === 'km' ? 'Kilometres' : 'Miles'} onPress={() => setSheet('units')} />
+        <Row icon="git-compare-outline" label="Default route type" value={ROUTE_TYPES.find((t) => t.key === user?.routePreference)?.title ?? 'Nearest first'} onPress={() => setSheet('route')} />
         <Row icon="volume-medium-outline" label="Scan vibration" onPress={() => setPrefs({ scanFeedback: !scanFeedback })}
           right={<Switch value={scanFeedback} onValueChange={(v) => setPrefs({ scanFeedback: v })} trackColor={{ true: c.link, false: c.track }} thumbColor="#fff" />} />
         <Row icon="sunny-outline" label="Appearance" value={THEME_LABEL[themeMode]} onPress={() => setSheet('appearance')} />
@@ -193,6 +195,12 @@ export default function Account() {
       <OptionSheet visible={sheet === 'units'} title="Distance units" subtitle="Used for route distances and turn-by-turn directions." onClose={() => setSheet(null)}>
         <SheetOption icon="resize-outline" title="Kilometres" hint="km and metres" selected={units === 'km'} onPress={() => { setPrefs({ units: 'km' }); setSheet(null); }} />
         <SheetOption icon="resize-outline" title="Miles" hint="mi and feet" selected={units === 'mi'} onPress={() => { setPrefs({ units: 'mi' }); setSheet(null); }} />
+      </OptionSheet>
+      <OptionSheet visible={sheet === 'route'} title="Default route type" subtitle="New routes are ordered this way as soon as you review your stops. You can still change it for one route with Optimise route." onClose={() => setSheet(null)}>
+        {ROUTE_TYPES.map((t) => (
+          <SheetOption key={t.key} icon="navigate-outline" title={t.title} hint={t.text} selected={(user?.routePreference ?? 'nearest_first') === t.key}
+            onPress={() => { setSheet(null); void patch('/auth/me', { routePreference: t.key }).then(() => refreshProfile()).catch((err) => Alert.alert('Could not save', err instanceof ApiRequestError ? err.message : 'Check your connection and try again.')); }} />
+        ))}
       </OptionSheet>
       <OptionSheet visible={sheet === 'appearance'} title="Appearance" subtitle="Applies after the app restarts." onClose={() => setSheet(null)}>
         <SheetOption icon="phone-portrait-outline" title="System" hint="Follow your phone's setting" selected={themeMode === 'system'} onPress={() => chooseTheme('system')} />
