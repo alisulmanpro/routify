@@ -62,6 +62,9 @@ export default function ImportSheet({ visible, ...props }: Props) {
   );
 }
 
+/** The server refused because this Eircode is already on that day: the rider can add it as a second parcel. */
+const sameDoor = (err: unknown) => err instanceof ApiRequestError && err.code === 'SAME_EIRCODE_SAME_DAY';
+
 const toNewStop = (address: string, parcel: string, date: string, point: Point | null, normalized: string | null, secondParcel = false): NewStop => ({
   trackingId: parcel.trim().toUpperCase(),
   address: { raw: address.trim(), ...(normalized && normalized !== address.trim() ? { normalized: normalized.slice(0, 400) } : {}) },
@@ -123,7 +126,8 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
             addedCount += 1;
           } catch (err) {
             const row = accepted[i];
-            waiting.push({ key: row.id, index: Number(row.id.slice(4)), address: row.raw, parcel: row.parcel, edited: false, issue: 'lookup_failed',
+            waiting.push({ key: row.id, index: Number(row.id.slice(4)), address: row.raw, parcel: row.parcel, edited: false,
+              issue: sameDoor(err) ? 'duplicate' : 'lookup_failed',
               detail: err instanceof ApiRequestError ? err.message : 'Could not save this stop.', check: null, state: 'open', error: '' });
           }
         }
@@ -182,6 +186,7 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
       if (verdict.status === 'ready') { await save(p, verdict.point, verdict.normalized); return; }
       patch(p.key, { state: 'open', issue: verdict.issue, detail: verdict.detail, check: verdict.check, edited: false });
     } catch (err) {
+      if (sameDoor(err)) { patch(p.key, { state: 'open', issue: 'duplicate', detail: (err as ApiRequestError).message, check: null, edited: false, error: '' }); return; }
       patch(p.key, { state: 'open', error: err instanceof ApiRequestError ? err.message : 'Could not check this address. Check your connection.' });
     }
   };
@@ -193,6 +198,7 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
       const point = p.check?.found && p.check.latitude != null && p.check.longitude != null ? { latitude: p.check.latitude, longitude: p.check.longitude } : null;
       await save(p, point, p.check?.normalized ?? null, p.issue === 'duplicate');
     } catch (err) {
+      if (sameDoor(err)) { patch(p.key, { state: 'open', issue: 'duplicate', detail: (err as ApiRequestError).message, check: null, edited: false, error: '' }); return; }
       patch(p.key, { state: 'open', error: err instanceof ApiRequestError ? err.message : 'Could not add this stop.' });
     }
   };
@@ -273,7 +279,7 @@ function Summary({ icon, tone, value, label }: { icon: 'check-circle' | 'alert-c
   );
 }
 
-const ACCEPT_LABEL: Partial<Record<ImportIssue, string>> = { different: 'Use map address', approximate: 'Use the area', duplicate: 'Add anyway' };
+const ACCEPT_LABEL: Partial<Record<ImportIssue, string>> = { different: 'Use map address', approximate: 'Use the area', duplicate: 'Add as second parcel' };
 
 /** One row that was not added: what is wrong, the address to fix, and the rider's choices. */
 const ProblemCard = memo(function ProblemCard({ p, onEdit, onRecheck, onAccept }: {
