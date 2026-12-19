@@ -8,7 +8,7 @@ from datetime import timedelta
 from ..db import db
 from ..http import now
 from ..logger import log
-from . import alerts, jobs
+from . import alerts, client_errors, jobs
 
 
 async def run_maintenance() -> None:
@@ -25,6 +25,7 @@ async def run_maintenance() -> None:
     await db.ratelimit.delete_many(where={"resetAt": {"lt": now()}, "OR": [{"lockedUntil": None}, {"lockedUntil": {"lt": now()}}]})
     await db.idempotencykey.delete_many(where={"expiresAt": {"lt": now()}})
     await db.requestminute.delete_many(where={"minute": {"lt": now() - timedelta(days=7)}})
+    await client_errors.cleanup()  # resolved crash reports older than 90 days
     await jobs.delete_old()
 
 

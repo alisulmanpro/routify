@@ -14,6 +14,7 @@ import { AUTOFILL } from '../lib/inputs';
 import { light as c, lightRadius as lr } from '../lib/theme';
 import { useNav } from '../lib/nav';
 import { useServiceArea } from '../lib/serviceArea';
+import { reportClientError } from '../lib/clientErrors';
 
 type IonName = ComponentProps<typeof Ionicons>['name'];
 
@@ -31,7 +32,9 @@ export default function Account() {
   const [cityInput, setCityInput] = useState('');
   const [detecting, setDetecting] = useState(false);
   const { checkNow } = useServiceArea();
-  const [open, setOpen] = useState<'area' | 'password' | null>(null);
+  const [open, setOpen] = useState<'area' | 'password' | 'report' | null>(null);
+  const [reportText, setReportText] = useState('');
+  const [reportBusy, setReportBusy] = useState(false);
   const [config, setConfig] = useState<PublicConfig | null>(null);
   useEffect(() => { get<PublicConfig>('/config').then((res) => setConfig(res.data)).catch(() => {}); }, []);
 
@@ -69,6 +72,21 @@ export default function Account() {
       Alert.alert('Password changed');
     } catch (err) { setPasswordError(err instanceof ApiRequestError ? err.message : 'Could not change password'); }
     finally { setSaving(false); }
+  };
+
+  const sendReport = async () => {
+    const text = reportText.trim();
+    if (text.length < 3) return;
+    setReportBusy(true);
+    const sent = await reportClientError({ kind: 'manual', message: text, screen: 'Account' }, { force: true });
+    setReportBusy(false);
+    if (sent) {
+      setReportText('');
+      setOpen(null);
+      Alert.alert('Thanks for the report', 'It is now visible to the platform admin.');
+    } else {
+      Alert.alert('Could not send the report', 'Check your connection and try again.');
+    }
   };
 
   const area = user.serviceArea;
@@ -125,6 +143,30 @@ export default function Account() {
         <Row icon="help-circle-outline" label="Help" disabled first />
         {/* Riders are independent (no manager); this emails the platform's support address. */}
         <Row icon="chatbubble-outline" label="Contact support" onPress={() => { if (config?.supportEmail) void Linking.openURL(`mailto:${config.supportEmail}`); }} disabled={!config?.supportEmail} />
+        <Row icon="bug-outline" label="Report a problem" onPress={() => setOpen(open === 'report' ? null : 'report')} expanded={open === 'report'} />
+        {open === 'report' ? (
+          <View style={s.panel}>
+            <Text style={s.hint}>Describe what went wrong. Do not include customer names, addresses or payment details.</Text>
+            <AppTextInput
+              value={reportText}
+              onChangeText={setReportText}
+              placeholder="What happened?"
+              placeholderTextColor={c.placeholder}
+              style={[s.field, { minHeight: 110, paddingTop: 12 }]}
+              multiline
+              textAlignVertical="top"
+              maxLength={500}
+              autoCorrect
+            />
+            <LightButton
+              title="Send report"
+              onPress={sendReport}
+              loading={reportBusy}
+              disabled={reportText.trim().length < 3 || reportBusy}
+              style={{ marginTop: 10 }}
+            />
+          </View>
+        ) : null}
 
         <Text style={s.section}>About</Text>
         <Row icon="information-circle-outline" label="Version" value={version || '—'} first />

@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import * as Sentry from '@sentry/react-native';
 import { resetKeysChanged } from '../lib/errorBoundary';
+import { reportClientError } from '../lib/clientErrors';
 
 type FallbackProps = { error: Error; reset: () => void };
 type Props = {
@@ -8,6 +9,8 @@ type Props = {
   fallback: (props: FallbackProps) => ReactNode;
   /** Where the boundary sits ("root", "screen"); sent to Sentry as a tag. */
   context: string;
+  /** The screen's name, shown to the admin as the place the crash happened. */
+  screen?: string;
   /** When any of these change (for example the screen or its parameters) the boundary tries to draw its children again. */
   resetKeys?: readonly unknown[];
 };
@@ -27,6 +30,13 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     Sentry.captureException(error, { tags: { boundary: this.props.context }, contexts: { react: { componentStack: info.componentStack ?? '' } } });
+    // Also show it in the admin console. The stack is scrubbed and capped on both sides; no props or request data.
+    void reportClientError({
+      kind: 'render_crash',
+      message: error.message || 'Unknown render error',
+      stack: [error.stack, info.componentStack].filter(Boolean).join('\n'),
+      screen: this.props.screen ?? this.props.context,
+    });
   }
 
   componentDidUpdate(previous: Props) {

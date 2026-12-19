@@ -38,10 +38,13 @@ class Outbox(Mailer):
 
 
 @pytest.fixture
-def outbox():
+async def outbox():
+    # Let a previous test's welcome email finish first: it is sent in the background, after that test ends.
+    await background.wait_all()
     box = Outbox()
     mailer.set_mailer_for_tests(box)
     yield box
+    await background.wait_all()
     mailer.set_mailer_for_tests(None)
 
 
@@ -176,7 +179,9 @@ async def test_a_password_typo_does_not_use_up_the_code(client, outbox, code_req
 
 
 async def test_start_refuses_an_address_that_already_has_an_account(client, outbox, code_required):
-    assert (await register(client, "already-here@example.com")).status_code == 201
+    email = "already-here@example.com"
+    await start(client, email)
+    assert (await sign_up(client, email, outbox.code_for(email))).status_code == 201
     await background.wait_all()
     outbox.sent.clear()
     res = await start(client, "Already-Here@example.com")

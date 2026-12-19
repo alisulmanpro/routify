@@ -21,7 +21,7 @@ from .logger import log
 from .middleware import ApiRateLimitMiddleware, BodyLimitMiddleware, DrainMiddleware, EdgeMiddleware
 from .observability import init_sentry
 from .openapi import install_openapi
-from .routers import admin, auth, billing_webhooks, deliveries, internal, rider_side, v2
+from .routers import admin, auth, billing_webhooks, client_errors, deliveries, internal, rider_side, v2
 from .services import maintenance
 from .services.subscription_service import ensure_default_plans
 
@@ -90,8 +90,9 @@ def create_app(*, run_jobs: bool = True) -> FastAPI:
         return ApiJSONResponse(error_body("DATABASE_UNAVAILABLE", "The database is not connected"), status_code=503)
 
     api = APIRouter(prefix="/api/v1")
-    for router in (auth.router, rider_side.config_router, rider_side.files_router, deliveries.router, rider_side.routes_router,
-                   rider_side.rider_router, rider_side.reports_router, rider_side.subscriptions_router, billing_webhooks.router, admin.router):
+    for router in (auth.router, rider_side.config_router, rider_side.files_router, client_errors.router, deliveries.router,
+                   rider_side.routes_router, rider_side.rider_router, rider_side.reports_router, rider_side.subscriptions_router,
+                   billing_webhooks.router, admin.router):
         api.include_router(router)
     app.include_router(api)
     app.include_router(v2.router, prefix="/api/v2")

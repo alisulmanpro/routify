@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { get, patch, ApiRequestError } from '../lib/api';
+import { get, patch, post, ApiRequestError } from '../lib/api';
+import Modal from '../components/Modal';
 import type { Rider } from '../lib/types';
 import { dateShort } from '../lib/format';
 import StatusBadge from '../components/StatusBadge';
@@ -15,6 +16,20 @@ export default function Riders() {
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [passwordRider, setPasswordRider] = useState<Rider | null>(null);
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+
+  const resetPassword = async () => {
+    if (!passwordRider || password !== confirm) return;
+    setBusyId(passwordRider.id);
+    try {
+      await post(`/admin/riders/${passwordRider.id}/password`, { newPassword: password });
+      toast('success', 'Password changed and rider sessions signed out');
+      setPasswordRider(null); setPassword(''); setConfirm('');
+    } catch (e) { toast('error', e instanceof Error ? e.message : 'Password change failed'); }
+    finally { setBusyId(null); }
+  };
 
   const load = () => {
     setLoading(true);
@@ -62,7 +77,7 @@ export default function Riders() {
                     <td>{r.deliveries}</td>
                     <td>{r.lastActiveAt ? dateShort(r.lastActiveAt) : 'Never'}</td>
                     <td><StatusBadge value={r.status} /></td>
-                    <td><button className="text-button" disabled={busyId === r.id} onClick={() => toggle(r)}>{r.status === 'active' ? 'Suspend' : 'Reactivate'}</button></td>
+                    <td><button className="text-button" disabled={busyId === r.id} onClick={() => toggle(r)}>{r.status === 'active' ? 'Suspend' : 'Reactivate'}</button> <button className="text-button" onClick={() => { setPassword(''); setConfirm(''); setPasswordRider(r); }}>Change password</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -71,6 +86,15 @@ export default function Riders() {
         )}
         <Pagination page={page} pages={pages} onChange={setPage} />
       </div>
+      {passwordRider && <Modal title={`Change password for ${passwordRider.fullName}`} onClose={() => { if (!busyId) setPasswordRider(null); }}>
+        <p className="heading-copy">This signs the rider out on all devices and sends a password change notice.</p>
+        <form onSubmit={(e) => { e.preventDefault(); void resetPassword(); }}>
+          <label className="field-label">New password<input className="input" type="password" autoComplete="new-password" required minLength={6} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          <label className="field-label">Confirm password<input className="input" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} /></label>
+          {confirm && password !== confirm ? <p className="error-banner">Passwords do not match.</p> : null}
+          <button className="primary-action" disabled={!!busyId || !password || password !== confirm}>Change password</button>
+        </form>
+      </Modal>}
     </section>
   );
 }
