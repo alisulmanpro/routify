@@ -44,7 +44,7 @@ const SUGGEST_MIN_CHARS = 4;
 // Step 2 of Add route: add stops as fast as possible. Each stop is saved straight away (for the route's day), so nothing is lost.
 // With `routeId` (Edit stops on a planned route), that route's stops are on the list too, and Review plans it again.
 export default function AddStops({ name, date, routeId }: { name: string; date: string; routeId?: string }) {
-  const { navigate, goBack } = useNav();
+  const { navigate, goBack, resetTo } = useNav();
   const { user } = useAuth();
   const addressRef = useRef<TextInput>(null);
   const [stops, setStops] = useState<Delivery[]>([]);
@@ -252,6 +252,23 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
     ]);
   }, []);
 
+  // The whole list at once (not for a planned route's stops: those are changed from its own screen).
+  const removeAll = () => {
+    const all = stops;
+    if (!all.length) return;
+    Alert.alert(`Delete all ${all.length} stops?`, 'This removes every stop on this list. It cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete all', style: 'destructive', onPress: async () => {
+        setError('');
+        const results = await Promise.allSettled(all.map((stop) => (stop.flags.includes('pending_sync') ? forgetPendingStop(stop.id) : del(`/deliveries/${stop.id}`))));
+        const gone = new Set(all.filter((_, i) => results[i].status === 'fulfilled').map((d) => d.id));
+        setStops((list) => list.filter((d) => !gone.has(d.id)));
+        if (gone.size === all.length) { resetTo('Dashboard'); return; }
+        setError(`${all.length - gone.size} stop${all.length - gone.size === 1 ? '' : 's'} could not be removed. Check your connection and try again.`);
+      } },
+    ]);
+  };
+
   const onPin = (pin: PinResult) => {
     setSheet(null);
     setAddress(pin.address);
@@ -335,6 +352,11 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
             {/* Not in the design; kept so the rider can see which route and day the stops go to. */}
             <Text style={s.context} numberOfLines={1}>{name} · {dayLabel(date)}</Text>
           </View>
+          {!routeId && stops.length > 0 ? (
+            <Pressable accessibilityRole="button" onPress={removeAll} hitSlop={12} accessibilityLabel="Delete all stops">
+              <Ionicons name="trash-outline" size={24} color={c.danger} />
+            </Pressable>
+          ) : null}
         </View>
 
         {/* Address: required. Eircode, street, place name or postcode. */}
