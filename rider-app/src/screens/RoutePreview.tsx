@@ -1,5 +1,5 @@
 import { formatKm, usePrefs } from '../lib/prefs';
-import { memo, useCallback, useState, type ComponentProps } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -37,7 +37,7 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
   const { goBack, navigate, resetTo } = useNav();
   const { user } = useAuth();
   const [stops, setStops] = useState<Delivery[] | null>(null);
-  const [preference, setPreference] = useState<RoutePreference>(user?.routePreference || 'smart');
+  const [preference, setPreference] = useState<RoutePreference>(user?.routePreference || 'nearest_first');
   const [planning, setPlanning] = useState(false);
   const [error, setError] = useState('');
   const [types, setTypes] = useState(false);
@@ -190,20 +190,6 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
     }
   };
 
-  if (!stops) return <Screen style={{ backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={c.ink} /></Screen>;
-
-  const type = ROUTE_TYPES.find((t) => t.key === preference) || ROUTE_TYPES[0];
-  const routeName = route?.name || draftName || name || 'Route';
-  const routeDate = route?.serviceDate || date || '';
-  const km = route && route.distanceKm > 0 ? formatKm(route.distanceKm, units) : units === 'mi' ? '— mi' : '— km';
-  const time = route && route.durationMin > 0 ? formatMinutes(route.durationMin) : '—';
-  const finished = route?.status === 'completed';
-  const onOptimise = () => { if (route?.status === 'active') void reorder(); else setTypes(true); };
-  const pickType = (key: RoutePreference) => {
-    setTypes(false);
-    if (existing) { if (key !== preference) void replan(key); } else { setPreference(key); void planNow(key); }
-  };
-
   // Step 3 (draft): picking a type plans the route at once, so the order, distance and time show right away.
   const planNow = async (key: RoutePreference) => {
     if (!name || !date || !stops?.length || planning) return;
@@ -221,6 +207,37 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
     } finally {
       setPlanning(false);
     }
+  };
+
+  const askDiscard = () => {
+    Alert.alert('Delete this route?', 'The stops stay in your list for that day. You can plan a new route with them.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete route', style: 'destructive', onPress: () => { void forgetRouteName(date || ''); resetTo('Dashboard'); } },
+    ]);
+  };
+
+  // Step 3 (draft): the stops are planned at once with the rider's default route type (Account > Default route type),
+  // so Review stops opens already in order. Another type can still be chosen with Optimise route.
+  const autoPlanned = useRef(false);
+  useEffect(() => {
+    if (existing || autoPlanned.current || !stops?.length || !name || !date) return;
+    autoPlanned.current = true;
+    void planNow(preference);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the stops have loaded
+  }, [existing, stops]);
+
+  if (!stops) return <Screen style={{ backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={c.ink} /></Screen>;
+
+  const type = ROUTE_TYPES.find((t) => t.key === preference) || ROUTE_TYPES[0];
+  const routeName = route?.name || draftName || name || 'Route';
+  const routeDate = route?.serviceDate || date || '';
+  const km = route && route.distanceKm > 0 ? formatKm(route.distanceKm, units) : units === 'mi' ? '— mi' : '— km';
+  const time = route && route.durationMin > 0 ? formatMinutes(route.durationMin) : '—';
+  const finished = route?.status === 'completed';
+  const onOptimise = () => { if (route?.status === 'active') void reorder(); else setTypes(true); };
+  const pickType = (key: RoutePreference) => {
+    setTypes(false);
+    if (existing) { if (key !== preference) void replan(key); } else { setPreference(key); void planNow(key); }
   };
 
   // Rows only change with these, so the list redraws a row only when it must.
@@ -267,6 +284,11 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
             {existing && route?.status === 'planned' ? (
               <Pressable accessibilityRole="button" onPress={() => navigate('AddStops', { name: routeName, date: routeDate, routeId: currentId })} hitSlop={8} style={s.action}>
                 <Ionicons name="add-circle-outline" size={20} color={c.link} /><Text style={s.link}>Add stops</Text>
+              </Pressable>
+            ) : null}
+            {!existing ? (
+              <Pressable accessibilityRole="button" onPress={askDiscard} hitSlop={8} style={s.action}>
+                <Ionicons name="trash-outline" size={20} color={c.danger} /><Text style={[s.link, { color: c.danger }]}>Delete route</Text>
               </Pressable>
             ) : null}
             {existing && route?.status === 'planned' ? (
