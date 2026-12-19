@@ -13,12 +13,62 @@ import { light as c } from '../lib/theme';
  * paywall (new riders start without one, since the free trial needs a card). With Routify Premium (also during its free
  * trial): a "Premium" badge in the same place, which opens the Subscription screen.
  */
+const NEEDS_PLAN = ['inactive', 'expired', 'cancelled'];
+
+/** The "Start your free trial" popup that leads to the paywall; shared by Home's chip and the Add stops screen. */
+export function PlanSheet({ visible, status, onClose }: { visible: boolean; status: string | null; onClose: () => void }) {
+  const { navigate } = useNav();
+  // Which store and trial to offer: only needed while the sheet shows, and it rarely changes.
+  const { data: config = null } = useQuery({ queryKey: ['store-config'], queryFn: () => loadStoreConfig().catch(() => null), enabled: visible, staleTime: 24 * 60 * 60 * 1000 });
+  const store = config ? pickStore(config) : null;
+  const trial = Boolean(store && config?.trialEligible[store]);
+  const isNew = status === 'inactive';
+  const go = () => { onClose(); navigate(store ? 'Paywall' : 'SubscriptionScreen'); };
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable accessible={false} style={s.backdrop} onPress={onClose}>
+        {/* Taps on the card itself must not close it. */}
+        <Pressable accessible={false} style={s.card} onPress={() => {}}>
+          <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10} style={s.close} accessibilityLabel="Close">
+            <Ionicons name="close" size={22} color={c.textSecondary} />
+          </Pressable>
+          <View style={s.icon}>
+            <Ionicons name={isNew ? 'sparkles' : 'alert-circle-outline'} size={26} color={c.link} />
+          </View>
+          <Text style={s.title}>
+            {trial && config ? `Start your ${trialAdjective(config.trialDays)} free trial` : isNew ? `Get ${PREMIUM_NAME}` : 'Your plan has ended'}
+          </Text>
+          <Text style={s.sub}>
+            {isNew ? 'Add deliveries and plan routes once your plan is active.' : 'Renew to keep adding deliveries.'}
+          </Text>
+          <LightButton title={trial ? 'Start free trial' : `See ${PREMIUM_NAME}`} onPress={go} style={{ alignSelf: 'stretch', marginTop: 24 }} />
+          <Pressable accessibilityRole="button" onPress={onClose} hitSlop={8} style={{ marginTop: 16 }}>
+            <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '500' }}>Not now</Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+/**
+ * For screens that need a working plan (Add stops): `blocked` is true when there is none yet (or it has ended), `show()`
+ * opens the plan popup, and `sheet` is the popup itself to render. The status comes from Home's own request.
+ */
+export function usePlanGate() {
+  const status = useHome({ refreshOnFocus: false }).data?.planStatus ?? null;
+  const [open, setOpen] = useState(false);
+  const blocked = !!status && NEEDS_PLAN.includes(status);
+  const sheet = <PlanSheet visible={open} status={status} onClose={() => setOpen(false)} />;
+  return { blocked, show: () => setOpen(true), sheet };
+}
+
 export default function PlanNudge() {
   const { navigate } = useNav();
   const [open, setOpen] = useState(false);
   // The plan status comes with Home's own request (GET /v2/rider/home), so the chip costs no request of its own.
   const status = useHome({ refreshOnFocus: false }).data?.planStatus ?? null;
-  const nudge = !!status && ['inactive', 'expired', 'cancelled'].includes(status);
+  const nudge = !!status && NEEDS_PLAN.includes(status);
   const premium = status === 'active' || status === 'trialing' || status === 'past_due';
   // Which store and trial to offer: only needed while the chip shows, and it rarely changes.
   const { data: config = null } = useQuery({ queryKey: ['store-config'], queryFn: () => loadStoreConfig().catch(() => null), enabled: nudge, staleTime: 24 * 60 * 60 * 1000 });
@@ -34,9 +84,6 @@ export default function PlanNudge() {
   if (!nudge) return null;
   const store = config ? pickStore(config) : null;
   const trial = Boolean(store && config?.trialEligible[store]);
-  const isNew = status === 'inactive';
-
-  const go = () => { setOpen(false); navigate(store ? 'Paywall' : 'SubscriptionScreen'); };
 
   return (
     <>
@@ -44,30 +91,7 @@ export default function PlanNudge() {
         <Ionicons name="sparkles" size={14} color={c.link} />
         <Text style={s.chipText}>{trial ? 'Free trial' : 'Upgrade'}</Text>
       </Pressable>
-
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable accessible={false} style={s.backdrop} onPress={() => setOpen(false)}>
-          {/* Taps on the card itself must not close it. */}
-          <Pressable accessible={false} style={s.card} onPress={() => {}}>
-            <Pressable accessibilityRole="button" onPress={() => setOpen(false)} hitSlop={10} style={s.close} accessibilityLabel="Close">
-              <Ionicons name="close" size={22} color={c.textSecondary} />
-            </Pressable>
-            <View style={s.icon}>
-              <Ionicons name={isNew ? 'sparkles' : 'alert-circle-outline'} size={26} color={c.link} />
-            </View>
-            <Text style={s.title}>
-              {trial && config ? `Start your ${trialAdjective(config.trialDays)} free trial` : isNew ? `Get ${PREMIUM_NAME}` : 'Your plan has ended'}
-            </Text>
-            <Text style={s.sub}>
-              {isNew ? 'Add deliveries and plan routes once your plan is active.' : 'Renew to keep adding deliveries.'}
-            </Text>
-            <LightButton title={trial ? 'Start free trial' : `See ${PREMIUM_NAME}`} onPress={go} style={{ alignSelf: 'stretch', marginTop: 24 }} />
-            <Pressable accessibilityRole="button" onPress={() => setOpen(false)} hitSlop={8} style={{ marginTop: 16 }}>
-              <Text style={{ color: c.textSecondary, fontSize: 15, fontWeight: '500' }}>Not now</Text>
-            </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <PlanSheet visible={open} status={status} onClose={() => setOpen(false)} />
     </>
   );
 }

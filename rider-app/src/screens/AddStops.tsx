@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView, RevealingTextInput } from '../components/KeyboardAware';
@@ -13,6 +13,7 @@ import { DuplicatePrompt } from '../components/StopPrompts';
 import ConfirmStop from '../components/scan/ConfirmStop';
 import PinSheet, { type PinResult } from '../components/PinSheet';
 import ImportSheet from '../components/ImportSheet';
+import { usePlanGate } from '../components/PlanNudge';
 import StopLines from '../components/StopLines';
 import { get, del, ApiRequestError } from '../lib/api';
 import { getRouteOrigin } from '../lib/location';
@@ -66,6 +67,9 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
   const [error, setError] = useState('');
   // The server refused the stop for lack of a plan: the error offers an Upgrade link to the paywall.
   const [planRequired, setPlanRequired] = useState(false);
+  // Without a working plan (never started, or ended) every way of adding stops opens the plan popup instead.
+  const plan = usePlanGate();
+  const gate = (fn: () => void) => { if (plan.blocked) { Keyboard.dismiss(); plan.show(); } else fn(); };
   const [sheet, setSheet] = useState<Sheet>(null);
   const [voice, setVoice] = useState(false);
   // Eircodes picked from a photo of a sheet: Import checks and adds them (null when Import reads a file).
@@ -75,6 +79,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
   // (and Rescan / Scan next) opens Confirm stop for the Eircode it read, to add parcel after parcel.
   const scanFor = useRef<'field' | 'batch'>('batch');
   const openScanner = (mode: 'field' | 'batch') => { scanFor.current = mode; setSheet('scan'); };
+  const planGuard = () => { if (!plan.blocked) return false; Keyboard.dismiss(); plan.show(); return true; };
   // The Eircode Confirm stop is showing (Scan button flow).
   const [confirming, setConfirming] = useState<string | null>(null);
   // A stop that is already on the list: shown instead of adding it, with an explicit "Add anyway".
@@ -295,7 +300,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
     setTimeout(() => setHighlight((id) => (id === stop.id ? null : id)), 2500);
   };
 
-  const review = () => navigate('RoutePreview', { name, date, ids: stops.map((d) => d.id) });
+  const review = () => { if (planGuard()) return; navigate('RoutePreview', { name, date, ids: stops.map((d) => d.id) }); };
   // Planning needs every stop on the server: stops still on the phone hold Review until they are sent.
   const unsent = stops.filter((d) => d.flags.includes('pending_sync') && !d.flags.includes('sync_failed')).length;
   const refusedCount = stops.filter((d) => d.flags.includes('sync_failed')).length;
@@ -337,12 +342,12 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
           <Ionicons name={located ? 'location' : 'search'} size={22} color={located ? c.success : c.textSecondary} />
           <RevealingTextInput
             ref={addressRef} value={address} onChangeText={typeAddress} placeholder="Eircode or address" placeholderTextColor={c.placeholder}
-            style={s.input} autoFocus multiline blurOnSubmit returnKeyType="done" onSubmitEditing={() => void add()}
+            style={s.input} autoFocus={!plan.blocked} onFocus={() => { if (plan.blocked) { Keyboard.dismiss(); plan.show(); } }} multiline blurOnSubmit returnKeyType="done" onSubmitEditing={() => void add()}
           />
           {searching && wantSuggestions ? <ActivityIndicator size="small" color={c.textSecondary} /> : address ? (
             <Pressable accessibilityRole="button" onPress={() => typeAddress('')} hitSlop={8} accessibilityLabel="Clear"><Ionicons name="close-circle" size={20} color={c.placeholder} /></Pressable>
           ) : null}
-          <Pressable accessibilityRole="button" onPress={() => openScanner('field')} hitSlop={8} accessibilityLabel="Scan the Eircode into this field"><MaterialCommunityIcons name="line-scan" size={24} color={c.link} /></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => gate(() => openScanner('field'))} hitSlop={8} accessibilityLabel="Scan the Eircode into this field"><MaterialCommunityIcons name="line-scan" size={24} color={c.link} /></Pressable>
         </View>
 
         {shownSuggestions.length ? (
@@ -381,9 +386,9 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
               <MaterialCommunityIcons name="barcode" size={20} color={c.textSecondary} />
               <RevealingTextInput value={parcel} onChangeText={setParcel} placeholder="Parcel ID (optional)" placeholderTextColor={c.placeholder}
                 style={s.input} autoCapitalize="characters" autoCorrect={false} maxLength={80} returnKeyType="done" onSubmitEditing={() => void add()} />
-              <Pressable accessibilityRole="button" onPress={() => setSheet('barcode')} hitSlop={8} accessibilityLabel="Scan the parcel barcode"><MaterialCommunityIcons name="barcode-scan" size={22} color={c.link} /></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => gate(() => setSheet('barcode'))} hitSlop={8} accessibilityLabel="Scan the parcel barcode"><MaterialCommunityIcons name="barcode-scan" size={22} color={c.link} /></Pressable>
             </View>
-            <LightButton title="Add stop" icon={<Ionicons name="add" size={22} color={c.onInk} />} onPress={() => void add()} loading={adding} disabled={address.trim().length < 5} style={{ marginTop: 12 }} />
+            <LightButton title="Add stop" icon={<Ionicons name="add" size={22} color={c.onInk} />} onPress={() => gate(() => void add())} loading={adding} disabled={address.trim().length < 5} style={{ marginTop: 12 }} />
           </>
         ) : null}
         {error ? (
@@ -398,10 +403,10 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
         ) : null}
 
         <View style={s.modes}>
-          <Mode icon="line-scan" label="Scan" onPress={() => openScanner('batch')} />
-          <Mode icon="microphone-outline" label="Voice" active={voice} onPress={() => setVoice((v) => !v)} />
-          <Mode icon="text-recognition" label="Sheet" onPress={() => setSheet('sheet')} />
-          <Mode icon="file-download-outline" label="Import" onPress={() => { setSheetCodes(null); setSheet('import'); }} />
+          <Mode icon="line-scan" label="Scan" onPress={() => gate(() => openScanner('batch'))} />
+          <Mode icon="microphone-outline" label="Voice" active={voice} onPress={() => gate(() => setVoice((v) => !v))} />
+          <Mode icon="text-recognition" label="Sheet" onPress={() => gate(() => setSheet('sheet'))} />
+          <Mode icon="file-download-outline" label="Import" onPress={() => gate(() => { setSheetCodes(null); setSheet('import'); })} />
         </View>
 
         {voice ? (
@@ -454,6 +459,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
         onTypeInstead={typeInstead} onClose={() => setSheet(null)} />
       <ImportSheet visible={sheet === 'import'} date={date} stops={stops} near={origin || area} eircodes={sheetCodes} onClose={() => { setSheet(null); setSheetCodes(null); }}
         onImported={(created) => setStops((list) => [...list, ...created])} />
+      {plan.sheet}
     </Screen>
   );
 }
