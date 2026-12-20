@@ -13,7 +13,7 @@ from app.http import now
 from app.services import mailer
 from app.services.mailer import EmailMessage, Mailer, Sender, templates
 
-from .test_api import PASSWORD, register
+from .test_api import PASSWORD
 
 START = "/api/v1/auth/register/start"
 VERIFY = "/api/v1/auth/register/verify"
@@ -38,10 +38,12 @@ class Outbox(Mailer):
 
 
 @pytest.fixture
-def outbox():
+async def outbox():
     box = Outbox()
     mailer.set_mailer_for_tests(box)
     yield box
+    # A test can end with a welcome email still queued; let it go out now so it never lands in the next test's outbox.
+    await background.wait_all()
     mailer.set_mailer_for_tests(None)
 
 
@@ -176,7 +178,8 @@ async def test_a_password_typo_does_not_use_up_the_code(client, outbox, code_req
 
 
 async def test_start_refuses_an_address_that_already_has_an_account(client, outbox, code_required):
-    assert (await register(client, "already-here@example.com")).status_code == 201
+    await start(client, "already-here@example.com")
+    assert (await sign_up(client, "already-here@example.com", outbox.code_for("already-here@example.com"))).status_code == 201
     await background.wait_all()
     outbox.sent.clear()
     res = await start(client, "Already-Here@example.com")
