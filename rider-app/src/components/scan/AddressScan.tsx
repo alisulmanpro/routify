@@ -5,8 +5,9 @@ import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput, type Torc
 import { PhotoRecognizer } from 'react-native-vision-camera-ocr-plus';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { containFit, photoEircodes, photoLines, pickAddress, type Box, type PickedAddress } from '../../lib/scan/photoLines';
-import { premium as c, premiumRadius as r } from '../../lib/theme';
+import { containFit, continuesAddress, photoEircodes, photoLines, pickAddress, type Box, type PickedAddress } from '../../lib/scan/photoLines';
+import { premiumRadius as r } from '../../lib/theme';
+import { scanPalette as c, SCRIM, SCRIM_DARK, SCRIM_PANEL } from './scanTheme';
 import { PButton } from '../Premium';
 
 // Photo settings must be constants: a new object makes the camera set its session up again. 1440 × 1920 is sharp
@@ -79,11 +80,20 @@ export default function AddressScan(props: Props) {
   };
 
   const retake = () => { setPhoto(null); setChosen(new Set()); setError(''); };
-  const toggle = (id: string) => setChosen((prev) => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
+  const toggle = (id: string) => {
+    // One address at a time: a line far from the ones already chosen starts a new address instead of joining them.
+    if (kind === 'address' && photo && !chosen.has(id) && !continuesAddress(photo.items, chosen, id)) {
+      setChosen(new Set([id]));
+      setError('That is a different address, so the earlier lines were cleared. Pick one address at a time.');
+      return;
+    }
+    setError('');
+    setChosen((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
   const picked = photo && kind === 'address' ? pickAddress(photo.items, chosen) : null;
   // Sheet: the codes picked, in the order they appear on the sheet.
   const codes = photo && kind === 'eircodes' ? photo.items.filter((item) => chosen.has(item.id)).map((item) => item.text) : [];
@@ -102,9 +112,9 @@ export default function AddressScan(props: Props) {
         <View style={[StyleSheet.absoluteFill, s.center, { padding: 24, backgroundColor: c.background }]}>
           <Ionicons name="camera-outline" size={34} color={c.textMuted} />
           <Text style={{ color: c.text, fontWeight: '800', fontSize: 16, marginTop: 10 }}>Camera access is off</Text>
-          <PButton title={canRequestPermission ? 'Allow camera' : 'Open settings'} icon={canRequestPermission ? 'camera' : 'settings-outline'}
+          <PButton mono title={canRequestPermission ? 'Allow camera' : 'Open settings'} icon={canRequestPermission ? 'camera' : 'settings-outline'}
             onPress={() => void (canRequestPermission ? requestPermission() : Linking.openSettings())} style={{ marginTop: 16, alignSelf: 'stretch' }} />
-          <PButton title="Type it instead" icon="create-outline" variant="secondary" onPress={onTypeInstead} style={{ marginTop: 10, alignSelf: 'stretch' }} />
+          <PButton mono title="Type it instead" icon="create-outline" variant="secondary" onPress={onTypeInstead} style={{ marginTop: 10, alignSelf: 'stretch' }} />
         </View>
       ) : !device ? (
         <View style={[StyleSheet.absoluteFill, s.center]}><Text style={{ color: c.textSecondary }}>No camera found on this phone.</Text></View>
@@ -132,7 +142,7 @@ export default function AddressScan(props: Props) {
         <Text style={s.title}>{kind === 'address' ? 'Scan address' : 'Scan Eircode sheet'}</Text>
         {hasPermission && device?.hasTorch && !photo ? (
           <Pressable accessibilityRole="button" onPress={() => setTorch((t) => !t)} disabled={!started} hitSlop={8} style={[s.round, !started && { opacity: 0.5 }]} accessibilityLabel={torch ? 'Torch off' : 'Torch on'}>
-            <Ionicons name={torch ? 'flash' : 'flash-outline'} size={18} color={torch ? '#FFE27A' : '#fff'} />
+            <Ionicons name={torch ? 'flash' : 'flash-outline'} size={18} color={'#fff'} />
           </Pressable>
         ) : null}
         <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10} style={s.round} accessibilityLabel="Close"><Ionicons name="close" size={20} color="#fff" /></Pressable>
@@ -167,8 +177,8 @@ export default function AddressScan(props: Props) {
               </View>
             ) : null}
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <PButton title="Retake" icon="camera-reverse-outline" variant="secondary" onPress={retake} style={{ flex: 1 }} />
-              <PButton
+              <PButton mono title="Retake" icon="camera-reverse-outline" variant="secondary" onPress={retake} style={{ flex: 1 }} />
+              <PButton mono
                 title={kind === 'eircodes' ? `Add ${codes.length || ''} stop${codes.length === 1 ? '' : 's'}`.replace('  ', ' ') : picked?.kind === 'eircode' ? 'Use Eircode' : 'Use address'}
                 icon="checkmark" disabled={kind === 'eircodes' ? !codes.length : !picked} onPress={finish} style={{ flex: 1 }} />
             </View>
@@ -190,13 +200,13 @@ export default function AddressScan(props: Props) {
 
 const s = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
-  top: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: 'rgba(5,11,24,0.55)' },
+  top: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: SCRIM },
   title: { flex: 1, color: '#fff', fontSize: 18, fontWeight: '800' },
-  round: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(5,11,24,0.7)', alignItems: 'center', justifyContent: 'center' },
+  round: { width: 38, height: 38, borderRadius: 19, backgroundColor: SCRIM_DARK, alignItems: 'center', justifyContent: 'center' },
   line: { position: 'absolute', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)', borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.08)' },
-  lineOn: { borderColor: c.success, backgroundColor: 'rgba(25,216,139,0.28)' },
+  lineOn: { borderColor: '#FFFFFF', borderWidth: 3, backgroundColor: 'rgba(255,255,255,0.32)' },
   bottom: { position: 'absolute', left: 16, right: 16, bottom: 36, gap: 12, alignItems: 'stretch' },
-  note: { flexDirection: 'row', gap: 10, padding: 14, borderRadius: r.medium, backgroundColor: 'rgba(13,22,41,0.92)', borderWidth: 1, borderColor: c.border },
+  note: { flexDirection: 'row', gap: 10, padding: 14, borderRadius: r.medium, backgroundColor: SCRIM_PANEL, borderWidth: 1, borderColor: c.border },
   noteText: { flex: 1, color: '#fff', fontSize: 14, fontWeight: '700', lineHeight: 19 },
   hint: { color: '#fff', fontSize: 15, fontWeight: '800', textAlign: 'center', textShadowColor: '#000', textShadowRadius: 6 },
   shutter: { alignSelf: 'center', width: 74, height: 74, borderRadius: 37, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.25)' },

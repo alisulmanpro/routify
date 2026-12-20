@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { containFit, photoEircodes, photoLines, pickAddress } from '../src/lib/scan/photoLines';
+import { containFit, continuesAddress, photoEircodes, photoLines, pickAddress } from '../src/lib/scan/photoLines';
 
 const line = (lineText: string, cx: number, cy: number, width = 400, height = 40) => ({ lineText, lineFrame: { boundingCenterX: cx, boundingCenterY: cy, width, height } });
 
@@ -74,4 +74,12 @@ test('without word boxes, the line box stands in', () => {
   const codes = photoEircodes({ blocks: [{ lines: [line('Deliver to A63 P489 today', 300, 100)] }] });
   assert.deepEqual(codes.map((c) => c.eircode), ['A63 P489']);
   assert.deepEqual(codes[0].box, { left: 100, top: 80, width: 400, height: 40 });
+});
+
+test('a line right under the chosen one continues the address, a line one list row away is a different address', () => {
+  const lines = photoLines({ blocks: [{ lines: [line('12 Elm Castle Drive', 300, 100), line('Kilnamanagh, Tallaght', 300, 130), line('7 Oak Road', 300, 260)] }] });
+  const [first, second, other] = lines.map((l) => l.id);
+  assert.equal(continuesAddress(lines, new Set(), first), true);
+  assert.equal(continuesAddress(lines, new Set([first]), second), true);
+  assert.equal(continuesAddress(lines, new Set([first, second]), other), false);
 });

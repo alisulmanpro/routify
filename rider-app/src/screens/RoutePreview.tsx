@@ -1,12 +1,15 @@
-import { memo, useCallback, useState, type ComponentProps } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { formatKm, usePrefs } from '../lib/prefs';
+import { memo, useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
+import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { Screen } from '../components/Kit';
 import { type McName } from '../components/Premium';
 import { LightButton, LightError } from '../components/LightKit';
-import { get, post, ApiRequestError } from '../lib/api';
+import { get, post, put, patch, del, ApiRequestError } from '../lib/api';
+import { queryClient } from '../lib/query';
+import { AppTextInput } from '../components/AppTextInput';
 import { fetchRoute } from '../lib/v2api';
 import { getRouteOrigin } from '../lib/location';
 import { dayLabel, formatMinutes, stopCardText } from '../lib/format';
@@ -34,7 +37,7 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
   const { goBack, navigate, resetTo } = useNav();
   const { user } = useAuth();
   const [stops, setStops] = useState<Delivery[] | null>(null);
-  const [preference, setPreference] = useState<RoutePreference>(user?.routePreference || 'smart');
+  const [preference, setPreference] = useState<RoutePreference>(user?.routePreference || 'nearest_first');
   const [planning, setPlanning] = useState(false);
   const [error, setError] = useState('');
   const [types, setTypes] = useState(false);
@@ -43,6 +46,10 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
   const [route, setRoute] = useState<Route | null>(null);
   const [reordering, setReordering] = useState(false);
   const existing = !!routeId;
+  const { units } = usePrefs();
+  const [renaming, setRenaming] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [draftName, setDraftName] = useState(name);
 
   const openStop = useCallback((d: Delivery) => navigate('DeliveryDetail', { id: d.id }), [navigate]);
   const showRoute = (r: Route) => { setRoute(r); setStops(r.stops.map((stop) => stop.delivery)); setPreference(r.preference); };
@@ -107,6 +114,62 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
     }
   };
 
+  const refreshLists = () => { void queryClient.invalidateQueries({ queryKey: ['home'] }); void queryClient.invalidateQueries({ queryKey: ['route'] }); };
+  const isOpen = (d: Delivery) => d.status === 'pending' || d.status === 'in_progress';
+
+  // Move a stop one place up or down among the stops that are still open. Planned routes save the new order at once.
+  const move = async (index: number, dir: -1 | 1) => {
+    if (!stops || reordering) return;
+    let target = index + dir;
+    while (target >= 0 && target < stops.length && !isOpen(stops[target])) target += dir;
+    if (target < 0 || target >= stops.length || !isOpen(stops[index])) return;
+    const next = [...stops];
+    [next[index], next[target]] = [next[target], next[index]];
+    setStops(next);
+    if (!existing || !currentId) return;
+    setReordering(true);
+    setError('');
+    try {
+      showRoute((await put<Route>(`/v2/routes/${currentId}/order`, { deliveryIds: next.filter(isOpen).map((d) => d.id) })).data);
+      refreshLists();
+    } catch (err) {
+      setStops(stops);
+      setError(err instanceof ApiRequestError ? err.message : 'Could not save the new order. Check your connection and try again.');
+    } finally {
+      setReordering(false);
+    }
+  };
+
+  const saveName = async () => {
+    const value = newName.trim();
+    if (!value) return;
+    setRenaming(false);
+    if (existing && currentId) {
+      try {
+        showRoute((await patch<Route>(`/v2/routes/${currentId}`, { name: value })).data);
+        refreshLists();
+      } catch (err) {
+        setError(err instanceof ApiRequestError ? err.message : 'Could not rename the route');
+      }
+    } else setDraftName(value);
+  };
+
+  const askDelete = () => {
+    if (!currentId) return;
+    Alert.alert('Delete this route?', 'The stops stay in your list for that day. You can plan a new route with them.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete route', style: 'destructive', onPress: async () => {
+        try {
+          await del(`/v2/routes/${currentId}`);
+          refreshLists();
+          resetTo('Dashboard');
+        } catch (err) {
+          setError(err instanceof ApiRequestError ? err.message : 'Could not delete the route');
+        }
+      } },
+    ]);
+  };
+
   const plan = async () => {
     if (!name || !date) return;
     if (!stops?.length) return;
@@ -114,7 +177,7 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
     setError('');
     try {
       const origin = await getRouteOrigin();
-      const built = await post<Route>('/routes/build', { name, date, preference, deliveryIds: stops.map((d) => d.id), ...(origin ? { origin } : {}) });
+      const built = await post<Route>('/routes/build', { name: draftName || name, date, preference, deliveryIds: stops.map((d) => d.id), ...(origin ? { origin } : {}) });
       void forgetRouteName(date);
       // The map drops the numbered pins in route order. Back from there returns Home, not to this form.
       resetTo('RouteMapScreen', { reveal: true, routeId: built.data.id });
@@ -127,18 +190,54 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
     }
   };
 
+  // Step 3 (draft): picking a type plans the route at once, so the order, distance and time show right away.
+  const planNow = async (key: RoutePreference) => {
+    if (!name || !date || !stops?.length || planning) return;
+    setPlanning(true);
+    setError('');
+    try {
+      const origin = await getRouteOrigin();
+      const built = await post<Route>('/routes/build', { name: draftName || name, date, preference: key, deliveryIds: stops.map((d) => d.id), ...(origin ? { origin } : {}) });
+      void forgetRouteName(date);
+      resetTo('RoutePreview', { routeId: built.data.id });
+    } catch (err) {
+      setError(err instanceof ApiRequestError
+        ? err.code === 'ROUTE_ACTIVE' ? 'Finish your current route first. Your new stops are saved and will be here.' : err.message
+        : 'Could not optimise the route. Check your connection and try again.');
+    } finally {
+      setPlanning(false);
+    }
+  };
+
+  const askDiscard = () => {
+    Alert.alert('Delete this route?', 'The stops stay in your list for that day. You can plan a new route with them.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete route', style: 'destructive', onPress: () => { void forgetRouteName(date || ''); resetTo('Dashboard'); } },
+    ]);
+  };
+
+  // Step 3 (draft): the stops are planned at once with the rider's default route type (Account > Default route type),
+  // so Review stops opens already in order. Another type can still be chosen with Optimise route.
+  const autoPlanned = useRef(false);
+  useEffect(() => {
+    if (existing || autoPlanned.current || !stops?.length || !name || !date) return;
+    autoPlanned.current = true;
+    void planNow(preference);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the stops have loaded
+  }, [existing, stops]);
+
   if (!stops) return <Screen style={{ backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={c.ink} /></Screen>;
 
   const type = ROUTE_TYPES.find((t) => t.key === preference) || ROUTE_TYPES[0];
-  const routeName = route?.name || name || 'Route';
+  const routeName = route?.name || draftName || name || 'Route';
   const routeDate = route?.serviceDate || date || '';
-  const km = route && route.distanceKm > 0 ? `${route.distanceKm} km` : '— km';
+  const km = route && route.distanceKm > 0 ? formatKm(route.distanceKm, units) : units === 'mi' ? '— mi' : '— km';
   const time = route && route.durationMin > 0 ? formatMinutes(route.durationMin) : '—';
   const finished = route?.status === 'completed';
   const onOptimise = () => { if (route?.status === 'active') void reorder(); else setTypes(true); };
   const pickType = (key: RoutePreference) => {
     setTypes(false);
-    if (existing) { if (key !== preference) void replan(key); } else setPreference(key);
+    if (existing) { if (key !== preference) void replan(key); } else { setPreference(key); void planNow(key); }
   };
 
   // Rows only change with these, so the list redraws a row only when it must.
@@ -146,13 +245,13 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <FlashList
         data={stops}
         keyExtractor={(d) => d.id}
-        extraData={rowMode}
+        extraData={[rowMode, reordering]}
         contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 120 }}
-        renderItem={({ item, index }) => <PreviewRow delivery={item} index={index} mode={rowMode} onOpen={openStop} />}
+        renderItem={({ item, index }) => <PreviewRow delivery={item} index={index} mode={rowMode} onOpen={openStop} onMove={move} />}
         ListHeaderComponent={<>
         <View style={s.header}>
           <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Back to Add stops">
@@ -169,8 +268,7 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
 
         {finished ? <View style={[s.toolbar, { paddingBottom: 0 }]} /> : (
           <View style={s.toolbar}>
-            {/* The order is worked out when the route is planned; there is no manual order yet. MISSING: see missing.md */}
-            <Text style={s.hint}>Drag to reorder</Text>
+            <Text style={s.hint}>Use the arrows to reorder</Text>
             <Pressable accessibilityRole="button" onPress={onOptimise} disabled={reordering} hitSlop={8} style={s.optimise} accessibilityLabel={`Optimise route: ${type.title}`}>
               {reordering ? <ActivityIndicator size="small" color={c.link} /> : <Ionicons name="sparkles-outline" size={20} color={c.link} />}
               <Text style={s.link}>Optimise route</Text>
@@ -178,6 +276,28 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
           </View>
         )}
 
+        {!finished ? (
+          <View style={s.actions}>
+            <Pressable accessibilityRole="button" onPress={() => { setNewName(routeName === 'Route' ? '' : routeName); setRenaming(true); }} hitSlop={8} style={s.action}>
+              <Ionicons name="create-outline" size={20} color={c.link} /><Text style={s.link}>Rename</Text>
+            </Pressable>
+            {existing && route?.status === 'planned' ? (
+              <Pressable accessibilityRole="button" onPress={() => navigate('AddStops', { name: routeName, date: routeDate, routeId: currentId })} hitSlop={8} style={s.action}>
+                <Ionicons name="add-circle-outline" size={20} color={c.link} /><Text style={s.link}>Add stops</Text>
+              </Pressable>
+            ) : null}
+            {!existing ? (
+              <Pressable accessibilityRole="button" onPress={askDiscard} hitSlop={8} style={s.action}>
+                <Ionicons name="trash-outline" size={20} color={c.danger} /><Text style={[s.link, { color: c.danger }]}>Delete route</Text>
+              </Pressable>
+            ) : null}
+            {existing && route?.status === 'planned' ? (
+              <Pressable accessibilityRole="button" onPress={askDelete} hitSlop={8} style={s.action}>
+                <Ionicons name="trash-outline" size={20} color={c.danger} /><Text style={[s.link, { color: c.danger }]}>Delete route</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
         </>}
         ListFooterComponent={<>
         {existing && !stops.length ? <Text style={{ color: c.textSecondary, fontSize: 15, marginTop: 16 }}>{route ? 'No stops on this route.' : 'Route not found. It may have been planned again as a new route.'}</Text> : null}
@@ -195,6 +315,18 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
             onPress={() => void plan()} loading={planning} disabled={!stops.length} />
         )}
       </View>
+
+      <Modal visible={renaming} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setRenaming(false)}>
+        <Pressable accessible={false} style={s.backdrop} onPress={() => setRenaming(false)}>
+          <Pressable accessible={false} style={s.sheet} onPress={() => {}}>
+            <View style={s.grabber} />
+            <Text style={s.sheetTitle}>Rename route</Text>
+            <AppTextInput value={newName} onChangeText={setNewName} placeholder="Route name" placeholderTextColor={c.placeholder} maxLength={80} autoFocus
+              returnKeyType="done" onSubmitEditing={() => void saveName()} style={s.nameInput} />
+            <LightButton title="Save name" onPress={() => void saveName()} disabled={!newName.trim()} />
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* Not in the design: the route type the old screen showed, now behind "Optimise route". */}
       <Modal visible={types} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setTypes(false)}>
@@ -232,7 +364,7 @@ const ROUTE_STATE: Record<Route['status'], string> = { planned: 'Planned', activ
 type RowMode = 'draft' | 'open' | 'open-finished';
 
 /** One stop of the review list. Memoised: it redraws only when its stop, number or mode changes. */
-const PreviewRow = memo(function PreviewRow({ delivery: d, index: i, mode, onOpen }: { delivery: Delivery; index: number; mode: RowMode; onOpen: (d: Delivery) => void }) {
+const PreviewRow = memo(function PreviewRow({ delivery: d, index: i, mode, onOpen, onMove }: { delivery: Delivery; index: number; mode: RowMode; onOpen: (d: Delivery) => void; onMove: (index: number, dir: -1 | 1) => void }) {
   const { title, address } = stopCardText(d);
   const tag = d.status === 'pending' ? locationTag(d) : statusTag(d);
   return (
@@ -250,7 +382,12 @@ const PreviewRow = memo(function PreviewRow({ delivery: d, index: i, mode, onOpe
       </View>
       {mode === 'open-finished'
         ? <Ionicons name="chevron-forward" size={20} color={c.placeholder} style={{ marginTop: 2 }} />
-        : <MaterialCommunityIcons name="drag-vertical" size={24} color={c.placeholder} style={{ marginTop: 2 }} />}
+        : d.status === 'pending' || d.status === 'in_progress' ? (
+          <View style={{ alignItems: 'center' }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Move stop ${i + 1} up`} onPress={() => onMove(i, -1)} hitSlop={8}><Ionicons name="chevron-up" size={24} color={c.text} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Move stop ${i + 1} down`} onPress={() => onMove(i, 1)} hitSlop={8}><Ionicons name="chevron-down" size={24} color={c.text} /></Pressable>
+          </View>
+        ) : null}
     </Pressable>
   );
 });
@@ -277,6 +414,9 @@ const s = StyleSheet.create({
   context: { color: c.placeholder, fontSize: 13, marginTop: 2 },
   toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 28, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: c.border },
   hint: { color: c.textSecondary, fontSize: 15 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.border },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  nameInput: { borderWidth: 1, borderColor: c.border, borderRadius: lr.field, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: c.text, marginBottom: 16 },
   optimise: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   link: { color: c.link, fontSize: 17, fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 18 },

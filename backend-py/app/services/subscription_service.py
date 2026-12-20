@@ -9,6 +9,7 @@ from ..db import db
 from ..errors import AppError, conflict, not_found, unprocessable
 from ..http import now
 from ..ids import new_id
+from . import push_service
 from .settings_service import get_settings
 
 
@@ -220,18 +221,23 @@ async def apply_succeeded_payment(payment: Any) -> Any:
         raise not_found("Subscription")
     renewing = subscription.planKey == payment.planKey and effective_status(subscription) == "active"
     start = subscription.currentPeriodEnd if renewing else now()
-    return await db.subscription.update(where={"id": subscription.id}, data={
+    updated = await db.subscription.update(where={"id": subscription.id}, data={
         "planKey": payment.planKey, "billingCycle": payment.billingCycle, "status": "active", "price": payment.amount,
         "currency": payment.currency, "currentPeriodEnd": add_period(start, str(payment.billingCycle)), "cancelAtPeriodEnd": False,
         "startedAt": subscription.startedAt if renewing else now(), **_NO_PENDING,
     })
+    await push_service.plan_active(payment)
+    return updated
 
 
 async def sweep_subscriptions() -> int:
     """Periodic job: moves lapsed subscriptions to their terminal status."""
-    return await db.subscription.update_many(
-        where={"status": {"in": ["trialing", "active", "past_due"]}, "currentPeriodEnd": {"lt": now()}}, data={"status": "expired"},
-    )
+    where = {"status": {"in": ["trialing", "active", "past_due"]}, "currentPeriodEnd": {"lt": now()}}
+    lapsed = [sub.userId for sub in await db.subscription.find_many(where=where)]
+    count = await db.subscription.update_many(where=where, data={"status": "expired"})
+    if lapsed:
+        await push_service.subscriptions_expired(lapsed)
+    return count
 
 
 async def admin_update_subscription(sub_id: str, patch: dict) -> Any:

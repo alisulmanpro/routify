@@ -6,6 +6,8 @@ export type User = {
   id: string; fullName: string; phone: string; email: string; role: 'rider';
   routePreference: RoutePreference; notificationsEnabled: boolean; status: string;
   serviceArea: ServiceArea | null;
+  /** The profile picture (a signed link, resolve it with fileUrl); null when none is set. */
+  avatarUrl?: string | null;
 };
 
 export type PublicConfig = {

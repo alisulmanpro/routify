@@ -3,11 +3,12 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { Platform, Pressable, StatusBar as NativeStatusBar, Text, View } from 'react-native';
 import { useCallback, useEffect, useState } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
-import { NavigationContainer, DefaultTheme, useFocusEffect } from '@react-navigation/native';
+import { createNavigationContainerRef, NavigationContainer, DefaultTheme, useFocusEffect, type ParamListBase } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { AuthProvider, useAuth } from './src/lib/auth';
-import { popTabToTop, SCREEN_NAMES, TAB_ROOTS, TabContext, useNav, type TabName } from './src/lib/nav';
+import { registerForPush, Notifications, targetOf } from './src/lib/push';
+import { popTabToTop, SCREEN_NAMES, type ScreenName, TAB_ROOTS, TabContext, useNav, type TabName } from './src/lib/nav';
 import { ServiceAreaProvider } from './src/lib/serviceArea';
 import { QueryProvider } from './src/lib/query';
 import { Ionicons } from '@expo/vector-icons';
@@ -78,7 +79,7 @@ function ScreenRouter() {
     case 'History': return <History />;
     case 'Reports': return <Reports />;
     case 'SubscriptionScreen': return <SubscriptionScreen />;
-    case 'Paywall': return <Paywall />;
+    case 'Paywall': return <Paywall toHome={current.params?.toHome} retryDate={current.params?.retryDate} />;
     case 'Account': return <Account />;
     default: return <Dashboard />;
   }
@@ -101,7 +102,7 @@ function ScreenHost() {
   const { current } = useNav();
   const isLight = LIGHT_SCREENS.has(current.name);
   // Several screens stay mounted now, so the status bar follows whichever one is in view.
-  useFocusEffect(useCallback(() => { setStatusBarStyle(isLight ? 'dark' : 'light'); }, [isLight]));
+  useFocusEffect(useCallback(() => { setStatusBarStyle(isLight ? light.statusBar : 'light'); }, [isLight]));
   return (
     <View style={{ flex: 1, backgroundColor: isLight ? light.background : colors.bg, paddingTop: insets.top }}>
       <BackBar />
@@ -162,14 +163,43 @@ function TabBar({ state, navigation }: BottomTabBarProps) {
 
 const THEME = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: light.background } };
 
+const PUSH_SCREENS = new Set<ScreenName>(['RoutePreview', 'RouteMapScreen', 'SubscriptionScreen', 'Paywall']);
+
+const navRef = createNavigationContainerRef<ParamListBase>();
+
+/** Opens the screen a tapped notification names, also when the tap is what started the app (the app may still be loading). */
+function PushRouter() {
+  useEffect(() => {
+    let cancelled = false;
+    const open = (response: Notifications.NotificationResponse | null) => {
+      const target = targetOf(response);
+      if (!target?.screen || !PUSH_SCREENS.has(target.screen as ScreenName)) return;
+      const go = (tries: number) => {
+        if (cancelled) return;
+        if (navRef.isReady()) {
+          navRef.navigate('home', { screen: target.screen, params: target.routeId ? { routeId: target.routeId } : undefined });
+        } else if (tries > 0) setTimeout(() => go(tries - 1), 500);
+      };
+      go(20);
+    };
+    void Notifications.getLastNotificationResponseAsync().then(open);
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
+    return () => { cancelled = true; sub.remove(); };
+  }, []);
+  return null;
+}
+
 function AuthedApp() {
   const { user } = useAuth();
   // Purchases follow the Routify account, so RevenueCat knows the rider by their user id.
   useEffect(() => { if (user?.id) void identifyRider(user.id); }, [user?.id]);
+  // Notifications: ask once, hand this phone's token to the server.
+  useEffect(() => { if (user?.id) void registerForPush(); }, [user?.id]);
 
   return (
-    <NavigationContainer theme={THEME}>
+    <NavigationContainer ref={navRef} theme={THEME}>
       <ServiceAreaProvider>
+        <PushRouter />
         {/* Tabs stay mounted once opened; Back never switches tabs (as before). */}
         <Tabs.Navigator backBehavior="none" screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
           {TABS.map((t) => <Tabs.Screen key={t.key} name={t.key} component={TAB_STACKS[t.key]} />)}
@@ -184,7 +214,8 @@ function Gate() {
   const [screen, setScreen] = useState<'login' | 'register' | 'forgot'>('login');
   const [resetEmail, setResetEmail] = useState('');
   // After a sign-up the Register screen was left selected, so signing out landed on Sign up instead of Sign in.
-  useEffect(() => { if (user) setScreen('login'); }, [user]);
+  const [seenUser, setSeenUser] = useState(user);
+  if (user !== seenUser) { setSeenUser(user); if (user) setScreen('login'); }
   const insets = useSafeAreaInsets();
 
   // Permission onboarding shows once per device, after the first sign-in (null while the flag is being read).

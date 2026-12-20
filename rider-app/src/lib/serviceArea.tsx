@@ -19,9 +19,9 @@ const lastCheckKey = (userId: string) => `dp_area_check_${userId}`;
 
 type Detected = Omit<ServiceArea, 'source' | 'confirmedAt'>;
 type Prompt = { detected: Detected; point: { latitude: number; longitude: number } };
-type ServiceAreaContextValue = { checkNow: () => Promise<void> };
+type ServiceAreaContextValue = { checkNow: () => Promise<void>; openPicker: () => Promise<void> };
 
-const ServiceAreaContext = createContext<ServiceAreaContextValue>({ checkNow: async () => {} });
+const ServiceAreaContext = createContext<ServiceAreaContextValue>({ checkNow: async () => {}, openPicker: async () => {} });
 export const useServiceArea = () => useContext(ServiceAreaContext);
 
 type Point = { latitude: number; longitude: number };
@@ -141,7 +141,30 @@ export function ServiceAreaProvider({ children }: { children: ReactNode }) {
     setPrompt(null);
   };
 
-  const value = useMemo(() => ({ checkNow: () => runCheck(true) }), [runCheck]);
+  // Account > Delivery area: the same location sheet as at first launch, opened on "Choose delivery area" (it asks for
+  // location access when it was not given yet; without it the saved area is the starting point).
+  const openPicker = useCallback(async () => {
+    const rider = userRef.current;
+    if (!rider) return;
+    try {
+      const point = await currentPoint(true);
+      if (point) {
+        const { data: detected } = await get<Detected>('/rider/service-area/detect', point);
+        setPrompt({ detected, point });
+        setChoosing(true);
+        return;
+      }
+    } catch { /* falls back to the saved area below */ }
+    const saved = rider.serviceArea;
+    if (saved) {
+      setPrompt({ detected: { ...saved }, point: { latitude: saved.latitude, longitude: saved.longitude } });
+      setChoosing(true);
+    } else {
+      Alert.alert('Location is off', 'Allow location access in your phone settings to detect your city, then try again.');
+    }
+  }, []);
+
+  const value = useMemo(() => ({ checkNow: () => runCheck(true), openPicker }), [runCheck, openPicker]);
   const current = user?.serviceArea;
 
   return (

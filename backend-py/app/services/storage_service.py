@@ -18,7 +18,7 @@ from ..config import BASE_DIR, env
 from ..errors import not_found
 from . import s3
 
-KEY_RE = re.compile(r"^(proofs|reports)/[0-9a-f-]{36}\.(jpg|png|pdf)$")
+KEY_RE = re.compile(r"^(proofs|reports|avatars)/[0-9a-f-]{36}\.(jpg|png|pdf)$")
 # How long a presigned link to a file in the bucket works: the API's own signed link has already been checked.
 PRESIGNED_SECONDS = 300
 

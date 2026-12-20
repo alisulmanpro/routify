@@ -6,6 +6,7 @@ import { useFocusEffect } from '../lib/useFocusEffect';
 import { useNav } from '../lib/nav';
 import { get, ApiRequestError } from '../lib/api';
 import { queryClient } from '../lib/query';
+import { retryRefusedStops } from '../lib/outbox';
 import type { SubscriptionInfo } from '../lib/types';
 import { money } from '../lib/format';
 import { buy, loadStoreConfig, openStoreSubscriptions, pickStore, PREMIUM_NAME, PREMIUM_PLAN_KEY, restore, STORE_LABEL, trialLabel } from '../lib/billing';
@@ -62,8 +63,8 @@ async function loadOffer(): Promise<Loaded> {
 
 /** Routify Premium: one monthly plan with the store's free trial, on one page. Bought through Google Play / the App
  * Store via RevenueCat (the test store where RevenueCat cannot run, e.g. Expo Go). */
-export default function Paywall() {
-  const { goBack } = useNav();
+export default function Paywall({ toHome = false, retryDate }: { toHome?: boolean; retryDate?: string }) {
+  const { goBack, resetTab } = useNav();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'buy' | 'restore' | null>(null);
@@ -78,7 +79,10 @@ export default function Paywall() {
   // Home's chip and the Subscription screen read the plan from the API: refresh them, then close.
   const done = async () => {
     await queryClient.invalidateQueries({ queryKey: ['home'] });
-    goBack();
+    // Opened from Add stops: stops the server refused for lack of a plan are sent again, and the rider lands on Home.
+    if (retryDate) await retryRefusedStops(retryDate).catch(() => {});
+    if (toHome) resetTab('home');
+    else goBack();
   };
 
   const purchase = async (offer: Offer) => {

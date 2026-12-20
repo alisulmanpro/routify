@@ -1,3 +1,4 @@
+import { unregisterPush } from './push';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
 import { get, post, setAuthChangeHandler, setTokens, getTokens, onOnlineChange, ApiRequestError } from './api';
@@ -94,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => { setMonitoringUser(userId ?? null); }, [userId]);
   const logout = useCallback(async () => {
     if (userId && !(await confirmUnsynced(userId))) return;
+    await unregisterPush();
     await forgetRider();
     const tokens = await getTokens();
     try { await post('/auth/logout', { refreshToken: tokens?.refreshToken, client: 'mobile' }); } catch { /* clear locally regardless */ }

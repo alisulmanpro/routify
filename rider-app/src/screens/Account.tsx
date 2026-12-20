@@ -1,12 +1,13 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, DevSettings, Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as Updates from 'expo-updates';
 import { AppTextInput } from '../components/AppTextInput';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import Constants from 'expo-constants';
 import { useAuth } from '../lib/auth';
-import { get, patch, post, setTokens, ApiRequestError } from '../lib/api';
-import type { PublicConfig } from '../lib/types';
+import { del, fileUrl, patch, post, postFile, setTokens, ApiRequestError } from '../lib/api';
 import { Screen } from '../components/Kit';
 import { KeyboardAwareScrollView, useRevealOnFocus } from '../components/KeyboardAware';
 import { LightButton, LightError } from '../components/LightKit';
@@ -14,50 +15,49 @@ import { AUTOFILL } from '../lib/inputs';
 import { light as c, lightRadius as lr } from '../lib/theme';
 import { useNav } from '../lib/nav';
 import { useServiceArea } from '../lib/serviceArea';
-import { reportClientError } from '../lib/clientErrors';
+import { NavAppSheet } from '../components/NavAppSheet';
+import { OptionSheet, SheetOption } from '../components/OptionSheet';
+import { ROUTE_TYPES } from './RoutePreview';
+import { PRIVACY_URL, SUPPORT_URL, openWebsite } from '../lib/website';
+import { saveThemeMode, themeMode, THEME_LABEL, type ThemeMode } from '../lib/themeMode';
+import { loadNavPreference, NAV_APP_LABEL, saveNavPreference, type NavPreference } from '../lib/navApps';
+import { setPrefs, usePrefs } from '../lib/prefs';
 
 type IonName = ComponentProps<typeof Ionicons>['name'];
 
 /**
- * Account (design_pref "Account"): profile, settings, support and about. Rows the app has nothing behind yet are shown
- * disabled; the existing account features (plan, delivery area, password, sign out) keep their own rows.
+ * Account (design_pref "Account"): profile (editable), settings (navigation app, units, scan vibration), support (help,
+ * contact) and about. Units, Appearance, Delivery area and Help open as sheets; Support and Privacy open the website.
  */
 export default function Account() {
   const { user, logout, refreshProfile } = useAuth();
   const { navigate } = useNav();
-  const [error, setError] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [saving, setSaving] = useState(false);
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '' });
-  const [cityInput, setCityInput] = useState('');
-  const [detecting, setDetecting] = useState(false);
-  const { checkNow } = useServiceArea();
-  const [open, setOpen] = useState<'area' | 'password' | 'report' | null>(null);
-  const [reportText, setReportText] = useState('');
-  const [reportBusy, setReportBusy] = useState(false);
-  const [config, setConfig] = useState<PublicConfig | null>(null);
-  useEffect(() => { get<PublicConfig>('/config').then((res) => setConfig(res.data)).catch(() => {}); }, []);
+  const { openPicker } = useServiceArea();
+  const [open, setOpen] = useState<'password' | null>(null);
+  const [sheet, setSheet] = useState<'units' | 'route' | 'appearance' | 'help' | 'edit' | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [profile, setProfile] = useState({ fullName: '', phone: '' });
+  const [profileError, setProfileError] = useState('');
+  const { units, scanFeedback } = usePrefs();
+  const [navPref, setNavPref] = useState<NavPreference>('ask');
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => { void loadNavPreference().then(setNavPref); }, []);
+  const chooseNav = (pref: NavPreference) => { setNavPref(pref); setNavOpen(false); void saveNavPreference(pref); };
 
   if (!user) return null;
 
-  const updateField = async (patchBody: Record<string, unknown>) => {
-    setSaving(true);
-    setError('');
-    try { await patch('/auth/me', patchBody); await refreshProfile(); }
-    catch (err) { setError(err instanceof ApiRequestError ? err.message : 'Could not save'); }
-    finally { setSaving(false); }
-  };
-
-  const saveCity = async () => {
-    const city = cityInput.trim();
-    if (!city) return;
-    await updateField({ city });
-    setCityInput('');
-  };
-
-  const detectCity = async () => {
-    setDetecting(true);
-    try { await checkNow(); } finally { setDetecting(false); }
+  // The theme is read when the app starts, so a change needs a restart to show everywhere.
+  const chooseTheme = (mode: ThemeMode) => {
+    setSheet(null);
+    if (mode === themeMode) return;
+    saveThemeMode(mode);
+    Alert.alert('Restart to apply', `The ${THEME_LABEL[mode].toLowerCase()} appearance is saved. Restart the app to see it everywhere.`, [
+      { text: 'Later', style: 'cancel' },
+      { text: 'Restart now', onPress: () => { Updates.reloadAsync().catch(() => DevSettings.reload()); } },
+    ]);
   };
 
   const changePassword = async () => {
@@ -74,19 +74,43 @@ export default function Account() {
     finally { setSaving(false); }
   };
 
-  const sendReport = async () => {
-    const text = reportText.trim();
-    if (text.length < 3) return;
-    setReportBusy(true);
-    const sent = await reportClientError({ kind: 'manual', message: text, screen: 'Account' }, { force: true });
-    setReportBusy(false);
-    if (sent) {
-      setReportText('');
-      setOpen(null);
-      Alert.alert('Thanks for the report', 'It is now visible to the platform admin.');
-    } else {
-      Alert.alert('Could not send the report', 'Check your connection and try again.');
-    }
+  const startEdit = () => { setProfile({ fullName: user.fullName, phone: user.phone || '' }); setProfileError(''); setSheet('edit'); };
+  const saveProfile = async () => {
+    const fullName = profile.fullName.trim();
+    const phone = profile.phone.trim();
+    if (fullName.length < 2) { setProfileError('Enter your name (at least 2 letters).'); return; }
+    setSaving(true);
+    setProfileError('');
+    try {
+      await patch('/auth/me', { fullName, phone: phone || null });
+      await refreshProfile();
+      setSheet(null);
+    } catch (err) { setProfileError(err instanceof ApiRequestError ? err.message : 'Could not save your details. Check your connection and try again.'); }
+    finally { setSaving(false); }
+  };
+
+  // Profile picture: cropped square on the phone, then uploaded at once (no Save needed).
+  const pickPhoto = async (fromCamera: boolean) => {
+    setProfileError('');
+    try {
+      const perm = fromCamera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) { setProfileError(fromCamera ? 'Allow camera access in your phone settings to take a photo.' : 'Allow photo access in your phone settings to choose a picture.'); return; }
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.6 };
+      const result = fromCamera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      if (result.canceled || !result.assets?.[0]) return;
+      setPhotoBusy(true);
+      const asset = result.assets[0];
+      await postFile('/auth/me/avatar', asset.uri, 'photo', asset.mimeType === 'image/png' ? 'image/png' : 'image/jpeg');
+      await refreshProfile();
+    } catch (err) { setProfileError(err instanceof ApiRequestError ? err.message : 'Could not upload the photo. Check your connection and try again.'); }
+    finally { setPhotoBusy(false); }
+  };
+  const removePhoto = async () => {
+    setPhotoBusy(true);
+    setProfileError('');
+    try { await del('/auth/me/avatar'); await refreshProfile(); }
+    catch (err) { setProfileError(err instanceof ApiRequestError ? err.message : 'Could not remove the photo.'); }
+    finally { setPhotoBusy(false); }
   };
 
   const area = user.serviceArea;
@@ -94,39 +118,30 @@ export default function Account() {
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <KeyboardAwareScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         <Text style={s.title}>Account</Text>
-        <LightError text={error} />
 
         <View style={s.profile}>
-          <View style={s.avatar}><Text style={s.avatarText}>{user.fullName.slice(0, 1).toUpperCase()}</Text></View>
+          <Avatar user={user} size={64} />
           <View style={{ flex: 1, marginLeft: 16 }}>
             <Text style={s.name} numberOfLines={1}>{user.fullName}</Text>
             <Text style={s.role} numberOfLines={1}>Rider{area ? ` · ${area.city}` : ''}</Text>
             {/* Not in the design: the sign-in email (and phone), as before. */}
             <Text style={s.email} numberOfLines={1}>{user.email}{user.phone ? ` · ${user.phone}` : ''}</Text>
           </View>
-          {/* MISSING: see missing.md — no profile editing screen yet. */}
-          <Text style={[s.link, { opacity: 0.4 }]}>Edit</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Edit your name and profile picture" onPress={startEdit} hitSlop={12}>
+            <Text style={s.link}>Edit</Text>
+          </Pressable>
         </View>
-
         <Text style={s.section}>Settings</Text>
-        {/* MISSING: see missing.md — only Google Maps is supported, and there are no unit, sound or theme settings. */}
-        <Row icon="navigate-outline" label="Navigation app" value="Google Maps" disabled first />
-        <Row icon="resize-outline" label="Units" value="km" disabled />
-        <Row icon="volume-medium-outline" label="Scan sound & vibration" disabled right={<Switch value disabled trackColor={{ true: c.link, false: c.track }} thumbColor="#fff" />} />
-        <Row icon="sunny-outline" label="Appearance" value="Light" disabled />
-        {/* Not in the design: the existing account settings. */}
-        <Row icon="location-outline" label="Delivery area" value={area?.city || 'Not set'} onPress={() => setOpen(open === 'area' ? null : 'area')} expanded={open === 'area'} />
-        {open === 'area' ? (
-          <View style={s.panel}>
-            <Text style={s.hint}>Customer addresses are searched in this area{area ? ` (${area.source === 'gps' ? 'from your location' : 'set by you'})` : ''}.</Text>
-            <LightButton title="Use my current location" variant="outline" icon={detecting ? undefined : <Ionicons name="navigate-outline" size={20} color={c.text} />} onPress={detectCity} loading={detecting} disabled={saving} style={{ marginTop: 12 }} />
-            <Field placeholder="Or type a city, e.g. Cork" value={cityInput} onChangeText={setCityInput} onSubmit={saveCity} />
-            <LightButton title="Save city" onPress={saveCity} loading={saving && !!cityInput.trim()} disabled={!cityInput.trim() || saving} style={{ marginTop: 10 }} />
-          </View>
-        ) : null}
+        <Row icon="navigate-outline" label="Navigation app" value={NAV_APP_LABEL[navPref]} onPress={() => setNavOpen(true)} first />
+        <Row icon="resize-outline" label="Distance units" value={units === 'km' ? 'Kilometres' : 'Miles'} onPress={() => setSheet('units')} />
+        <Row icon="git-compare-outline" label="Default route type" value={ROUTE_TYPES.find((t) => t.key === user?.routePreference)?.title ?? 'Nearest first'} onPress={() => setSheet('route')} />
+        <Row icon="volume-medium-outline" label="Scan vibration" onPress={() => setPrefs({ scanFeedback: !scanFeedback })}
+          right={<Switch value={scanFeedback} onValueChange={(v) => setPrefs({ scanFeedback: v })} trackColor={{ true: c.link, false: c.track }} thumbColor="#fff" />} />
+        <Row icon="sunny-outline" label="Appearance" value={THEME_LABEL[themeMode]} onPress={() => setSheet('appearance')} />
+        <Row icon="location-outline" label="Delivery area" value={area?.city || 'Not set'} onPress={() => void openPicker()} />
         <Row icon="card-outline" label="Subscription & plans" onPress={() => navigate('SubscriptionScreen')} />
         <Row icon="lock-closed-outline" label="Change password" onPress={() => setOpen(open === 'password' ? null : 'password')} expanded={open === 'password'} />
         {open === 'password' ? (
@@ -139,47 +154,85 @@ export default function Account() {
         ) : null}
 
         <Text style={s.section}>Support</Text>
-        {/* MISSING: see missing.md — no help pages yet. */}
-        <Row icon="help-circle-outline" label="Help" disabled first />
-        {/* Riders are independent (no manager); this emails the platform's support address. */}
-        <Row icon="chatbubble-outline" label="Contact support" onPress={() => { if (config?.supportEmail) void Linking.openURL(`mailto:${config.supportEmail}`); }} disabled={!config?.supportEmail} />
-        <Row icon="bug-outline" label="Report a problem" onPress={() => setOpen(open === 'report' ? null : 'report')} expanded={open === 'report'} />
-        {open === 'report' ? (
-          <View style={s.panel}>
-            <Text style={s.hint}>Describe what went wrong. Do not include customer names, addresses or payment details.</Text>
-            <AppTextInput
-              value={reportText}
-              onChangeText={setReportText}
-              placeholder="What happened?"
-              placeholderTextColor={c.placeholder}
-              style={[s.field, { minHeight: 110, paddingTop: 12 }]}
-              multiline
-              textAlignVertical="top"
-              maxLength={500}
-              autoCorrect
-            />
-            <LightButton
-              title="Send report"
-              onPress={sendReport}
-              loading={reportBusy}
-              disabled={reportText.trim().length < 3 || reportBusy}
-              style={{ marginTop: 10 }}
-            />
-          </View>
-        ) : null}
+        <Row icon="help-circle-outline" label="Help" onPress={() => setSheet('help')} first />
+        <Row icon="chatbubble-outline" label="Contact support" onPress={() => void openWebsite(SUPPORT_URL)} />
 
         <Text style={s.section}>About</Text>
         <Row icon="information-circle-outline" label="Version" value={version || '—'} first />
-        <Row icon="shield-outline" label="Privacy" onPress={() => { if (config?.privacyUrl) void Linking.openURL(config.privacyUrl); }} disabled={!config?.privacyUrl} />
+        <Row icon="shield-outline" label="Privacy" onPress={() => void openWebsite(PRIVACY_URL)} />
 
         <Pressable accessibilityRole="button" onPress={logout} style={({ pressed }) => [s.signOut, pressed && { opacity: 0.7 }]}>
           <Ionicons name="log-out-outline" size={22} color={c.danger} />
           <Text style={{ color: c.danger, fontSize: 17, fontWeight: '600' }}>Sign out</Text>
         </Pressable>
       </KeyboardAwareScrollView>
+      <OptionSheet visible={sheet === 'edit'} title="Edit profile" subtitle="Your name and picture." onClose={() => setSheet(null)}>
+        <View style={{ alignItems: 'center', marginTop: 14 }}>
+          <Avatar user={user} size={96} />
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <Pressable accessibilityRole="button" onPress={() => void pickPhoto(false)} disabled={photoBusy} style={({ pressed }) => [s.chip, pressed && { opacity: 0.8 }]}>
+              <Ionicons name="images-outline" size={18} color={c.text} /><Text style={s.chipText}>Choose photo</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => void pickPhoto(true)} disabled={photoBusy} style={({ pressed }) => [s.chip, pressed && { opacity: 0.8 }]}>
+              <Ionicons name="camera-outline" size={18} color={c.text} /><Text style={s.chipText}>Take photo</Text>
+            </Pressable>
+            {user.avatarUrl ? (
+              <Pressable accessibilityRole="button" onPress={() => void removePhoto()} disabled={photoBusy} style={({ pressed }) => [s.chip, pressed && { opacity: 0.8 }]}>
+                <Ionicons name="trash-outline" size={18} color={c.danger} /><Text style={[s.chipText, { color: c.danger }]}>Remove</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {photoBusy ? <Text style={[s.hint, { marginTop: 8 }]}>Updating photo…</Text> : null}
+        </View>
+        <View style={{ marginTop: 12 }}>
+          <Field placeholder="Full name" value={profile.fullName} onChangeText={(v) => setProfile({ ...profile, fullName: v })} autofill={AUTOFILL.name} />
+          <Field placeholder="Phone (optional)" value={profile.phone} onChangeText={(v) => setProfile({ ...profile, phone: v })} onSubmit={saveProfile} keyboardType="phone-pad" />
+          <Text style={[s.hint, { marginTop: 10 }]}>Your sign-in email ({user.email}) cannot be changed here.</Text>
+          <LightError text={profileError} />
+          <LightButton title="Save" onPress={saveProfile} loading={saving} disabled={profile.fullName.trim().length < 2 || photoBusy} style={{ marginTop: profileError ? 0 : 12 }} />
+        </View>
+      </OptionSheet>
+      <OptionSheet visible={sheet === 'units'} title="Distance units" subtitle="Used for route distances and turn-by-turn directions." onClose={() => setSheet(null)}>
+        <SheetOption icon="resize-outline" title="Kilometres" hint="km and metres" selected={units === 'km'} onPress={() => { setPrefs({ units: 'km' }); setSheet(null); }} />
+        <SheetOption icon="resize-outline" title="Miles" hint="mi and feet" selected={units === 'mi'} onPress={() => { setPrefs({ units: 'mi' }); setSheet(null); }} />
+      </OptionSheet>
+      <OptionSheet visible={sheet === 'route'} title="Default route type" subtitle="New routes are ordered this way as soon as you review your stops. You can still change it for one route with Optimise route." onClose={() => setSheet(null)}>
+        {ROUTE_TYPES.map((t) => (
+          <SheetOption key={t.key} icon="navigate-outline" title={t.title} hint={t.text} selected={(user?.routePreference ?? 'nearest_first') === t.key}
+            onPress={() => { setSheet(null); void patch('/auth/me', { routePreference: t.key }).then(() => refreshProfile()).catch((err) => Alert.alert('Could not save', err instanceof ApiRequestError ? err.message : 'Check your connection and try again.')); }} />
+        ))}
+      </OptionSheet>
+      <OptionSheet visible={sheet === 'appearance'} title="Appearance" subtitle="Applies after the app restarts." onClose={() => setSheet(null)}>
+        <SheetOption icon="phone-portrait-outline" title="System" hint="Follow your phone's setting" selected={themeMode === 'system'} onPress={() => chooseTheme('system')} />
+        <SheetOption icon="sunny-outline" title="Light" selected={themeMode === 'light'} onPress={() => chooseTheme('light')} />
+        <SheetOption icon="moon-outline" title="Dark" selected={themeMode === 'dark'} onPress={() => chooseTheme('dark')} />
+      </OptionSheet>
+      <OptionSheet visible={sheet === 'help'} title="Help" subtitle="Answers to common questions." onClose={() => setSheet(null)}>
+        {HELP.map((item) => (
+          <View key={item.q} style={{ marginTop: 14 }}>
+            <Text style={s.helpQ}>{item.q}</Text>
+            <Text style={s.hint}>{item.a}</Text>
+          </View>
+        ))}
+        <Pressable accessibilityRole="button" onPress={() => void openWebsite(SUPPORT_URL)} style={{ marginTop: 20 }}>
+          <Text style={s.link}>Still stuck? Contact support</Text>
+        </Pressable>
+      </OptionSheet>
+      <NavAppSheet visible={navOpen} mode="setting" current={navPref} onPick={(app) => chooseNav(app)} onAsk={() => chooseNav('ask')} onClose={() => setNavOpen(false)} />
     </Screen>
   );
 }
+
+const HELP: { q: string; a: string }[] = [
+  { q: 'How do I add a route?', a: 'On Home tap New route, pick the day and a name, then add the stops by typing an address or Eircode, scanning a parcel label, speaking it, or importing a file. Review the stops and tap Preview route.' },
+  { q: 'How do I change the order of the stops?', a: 'On Review stops use the arrows beside a stop to move it up or down, or tap Optimise route to let Routify order them.' },
+  { q: 'How do I rename or delete a route?', a: 'Open the route from Home and use Rename or Delete route under the stop list. A route that has started cannot be deleted.' },
+  { q: 'How do I add more stops to a route?', a: 'Open the planned route and tap Add stops. Add the new stops, then review and plan the route again.' },
+  { q: 'Which app gives me directions?', a: 'Choose Google Maps, Waze or Routify map under Settings > Navigation app, or leave it on Ask every time to be asked when you tap Start navigation.' },
+  { q: 'A stop is not found on the map', a: 'Open Review stops, check the address or Eircode, or drop a pin on the map for that stop. Stops marked Approximate location may be a few doors out.' },
+  { q: 'Will my stops be saved if I lose signal?', a: 'Yes. Stops you add offline wait on the phone and are sent when you are back online. The banner on Home shows when something is still waiting.' },
+  { q: 'How do I change my plan or cancel?', a: 'Open Subscription & plans. Free trials and plans are managed through Google Play or the App Store.' },
+];
 
 function Row({ icon, label, value, right, onPress, disabled, first, expanded }: {
   icon: IonName; label: string; value?: string; right?: ReactNode; onPress?: () => void; disabled?: boolean; first?: boolean; expanded?: boolean;
@@ -195,13 +248,19 @@ function Row({ icon, label, value, right, onPress, disabled, first, expanded }: 
   );
 }
 
-function Field({ placeholder, value, onChangeText, onSubmit, secure, autofill }: {
-  placeholder: string; value: string; onChangeText: (v: string) => void; onSubmit?: () => void; secure?: boolean; autofill?: object;
+function Avatar({ user, size }: { user: { fullName: string; avatarUrl?: string | null }; size: number }) {
+  const box = { width: size, height: size, borderRadius: size / 2 };
+  if (user.avatarUrl) return <Image source={{ uri: fileUrl(user.avatarUrl) }} style={[box, { backgroundColor: c.linkBg }]} accessibilityLabel="Profile picture" />;
+  return <View style={[s.avatar, box]}><Text style={[s.avatarText, { fontSize: size * 0.4 }]}>{user.fullName.slice(0, 1).toUpperCase()}</Text></View>;
+}
+
+function Field({ placeholder, value, onChangeText, onSubmit, secure, autofill, keyboardType }: {
+  placeholder: string; value: string; onChangeText: (v: string) => void; onSubmit?: () => void; secure?: boolean; autofill?: object; keyboardType?: 'default' | 'phone-pad';
 }) {
   const reveal = useRevealOnFocus();
   return (
     <AppTextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={c.placeholder} style={s.field}
-      secureTextEntry={secure} autoCapitalize={secure ? 'none' : 'words'} autoCorrect={!secure} {...autofill}
+      secureTextEntry={secure} keyboardType={keyboardType} autoCapitalize={secure ? 'none' : 'words'} autoCorrect={!secure} {...autofill}
       returnKeyType="done" onSubmitEditing={onSubmit} onFocus={reveal} />
   );
 }
@@ -215,6 +274,9 @@ const s = StyleSheet.create({
   role: { color: c.textSecondary, fontSize: 15, marginTop: 3 },
   email: { color: c.placeholder, fontSize: 13, marginTop: 2 },
   link: { color: c.link, fontSize: 16, fontWeight: '600' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, backgroundColor: c.soft },
+  chipText: { color: c.text, fontSize: 14, fontWeight: '600' },
+  helpQ: { color: c.text, fontSize: 15, fontWeight: '600', marginBottom: 3 },
   section: { color: c.textSecondary, fontSize: 15, fontWeight: '600', marginTop: 28, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16 },
   divider: { borderTopWidth: 1, borderTopColor: c.border },

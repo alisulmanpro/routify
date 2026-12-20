@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppTextInput } from '../components/AppTextInput';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
@@ -7,10 +7,10 @@ import { KeyboardAwareScrollView, useRevealOnFocus } from '../components/Keyboar
 import DatePicker from '../components/DatePicker';
 import { Screen } from '../components/Kit';
 import { LightButton, LightError } from '../components/LightKit';
-import { ApiRequestError } from '../lib/api';
-import { dayKey, defaultRouteName, fromDayKey, todayKey } from '../lib/format';
+import { ApiRequestError, get } from '../lib/api';
+import { dayKey, dayLabel, defaultRouteName, fromDayKey, todayKey } from '../lib/format';
 import { rememberRouteName } from '../lib/routeNames';
-import { fetchCurrentRoute } from '../lib/v2api';
+import { createStops, fetchCurrentRoute, type NewStop } from '../lib/v2api';
 import type { Route } from '../lib/types';
 import { useFocusEffect } from '../lib/useFocusEffect';
 import { light as c, lightRadius as lr } from '../lib/theme';
@@ -28,6 +28,11 @@ export default function NewRoute({ initialDate }: { initialDate?: string }) {
   const [calendar, setCalendar] = useState(false);
   const [active, setActive] = useState<Route | null>(null);
   const [error, setError] = useState('');
+  const [picker, setPicker] = useState(false);
+  const [past, setPast] = useState<Route[] | null>(null);
+  const [loadingPast, setLoadingPast] = useState(false);
+  const [copyFrom, setCopyFrom] = useState<Route | null>(null);
+  const [copying, setCopying] = useState(false);
 
   // Only one route can be underway; another route for today can be planned once it is finished.
   useFocusEffect(useCallback(() => {
@@ -41,15 +46,53 @@ export default function NewRoute({ initialDate }: { initialDate?: string }) {
   const picked = date !== today && date !== tomorrow;
 
   const fallback = defaultRouteName(date);
-  const next = () => {
+  const openPicker = () => {
+    setPicker(true);
+    if (past) return;
+    setLoadingPast(true);
+    get<Route[]>('/routes')
+      .then((res) => setPast(res.data.filter((r) => r.stops.length > 0).slice(0, 8)))
+      .catch((err) => { setPicker(false); setError(err instanceof ApiRequestError ? err.message : 'Could not load your past routes'); })
+      .finally(() => setLoadingPast(false));
+  };
+
+  // Copies the addresses (not the parcel IDs) of a past route onto the chosen day as new stops.
+  const copyStops = async (route: Route) => {
+    const items: NewStop[] = [];
+    for (const { delivery: d } of route.stops) {
+      const raw = (d.address.normalized || d.address.raw || '').trim();
+      if (raw.length < 5) continue;
+      const located = d.address.geocodeStatus === 'found' && !d.address.approximate && d.address.latitude != null && d.address.longitude != null;
+      items.push({
+        address: { raw: d.address.raw || raw, ...(d.address.normalized ? { normalized: d.address.normalized } : {}) },
+        serviceDate: date,
+        ...(located ? { location: { latitude: d.address.latitude as number, longitude: d.address.longitude as number } } : {}),
+        ...(d.customer.name || d.customer.phone ? { customer: { name: d.customer.name || undefined, phone: d.customer.phone || undefined } } : {}),
+        ...(d.note ? { note: d.note } : {}),
+      });
+      if (items.length >= 300) break;
+    }
+    if (!items.length) throw new Error('That route has no addresses to copy');
+    await createStops(items);
+  };
+
+  const next = async () => {
+    if (copying) return;
+    setError('');
     const routeName = name.trim() || fallback;
+    if (copyFrom) {
+      setCopying(true);
+      try { await copyStops(copyFrom); }
+      catch (err) { setError(err instanceof Error ? err.message : 'Could not copy the stops'); setCopying(false); return; }
+      setCopying(false);
+    }
     void rememberRouteName(date, routeName);
     navigate('AddStops', { name: routeName, date });
   };
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <KeyboardAwareScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
         <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Back" style={{ alignSelf: 'flex-start' }}>
           <Ionicons name="arrow-back" size={26} color={c.text} />
@@ -96,17 +139,37 @@ export default function NewRoute({ initialDate }: { initialDate?: string }) {
           ))}
         </View>
 
-        {/* MISSING: see missing.md — there is no way to copy stops from another route yet. */}
-        <Pressable disabled accessibilityState={{ disabled: true }} style={[s.row, { opacity: 0.4, marginTop: 24 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Copy stops from a previous route" onPress={copyFrom ? () => setCopyFrom(null) : openPicker}
+          style={({ pressed }) => [s.row, { marginTop: 24 }, pressed && { opacity: 0.85 }]}>
           <MaterialCommunityIcons name="content-copy" size={22} color={c.text} />
-          <Text style={s.rowText}>Copy stops from a previous route</Text>
-          <Ionicons name="chevron-forward" size={20} color={c.placeholder} />
+          <Text style={s.rowText}>{copyFrom ? `Copying ${copyFrom.stops.length} stops from ${copyFrom.name || dayLabel(copyFrom.serviceDate)}` : 'Copy stops from a previous route'}</Text>
+          <Ionicons name={copyFrom ? 'close-circle' : 'chevron-forward'} size={20} color={c.placeholder} />
         </Pressable>
       </KeyboardAwareScrollView>
 
       <View style={s.footer}>
-        <LightButton title="Continue to stops" icon={<Ionicons name="arrow-forward" size={22} color={c.onInk} />} onPress={next} style={{ flexDirection: 'row-reverse' }} />
+        <LightButton title="Continue to stops" icon={<Ionicons name="arrow-forward" size={22} color={c.onInk} />} onPress={next} loading={copying} style={{ flexDirection: 'row-reverse' }} />
       </View>
+
+      <Modal visible={picker} transparent animationType="slide" onRequestClose={() => setPicker(false)}>
+        <Pressable style={s.backdrop} onPress={() => setPicker(false)} accessibilityLabel="Close" />
+        <View style={s.sheet}>
+          <View style={s.grabber} />
+          <Text style={s.sheetTitle}>Copy stops from</Text>
+          <Text style={s.sheetSub}>Addresses are copied as new stops on the day you picked. Parcel IDs are not.</Text>
+          {loadingPast ? <ActivityIndicator color={c.text} style={{ marginVertical: 24 }} /> : null}
+          {!loadingPast && past && !past.length ? <Text style={s.sheetSub}>You have no finished routes with stops yet.</Text> : null}
+          {(past ?? []).map((r) => (
+            <Pressable key={r.id} accessibilityRole="button" onPress={() => { setCopyFrom(r); setPicker(false); }} style={({ pressed }) => [s.pastRow, pressed && { opacity: 0.85 }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.rowText} numberOfLines={1}>{r.name || dayLabel(r.serviceDate)}</Text>
+                <Text style={{ color: c.textSecondary, fontSize: 14, marginTop: 2 }}>{dayLabel(r.serviceDate)} · {r.stops.length} stops</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={c.placeholder} />
+            </Pressable>
+          ))}
+        </View>
+      </Modal>
     </Screen>
   );
 }
@@ -157,6 +220,12 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 },
   rowText: { flex: 1, color: c.text, fontSize: 17 },
   link: { color: c.link, fontSize: 17, fontWeight: '500' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
+  sheet: { backgroundColor: c.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 24, paddingBottom: 32, paddingTop: 10 },
+  grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.border, marginBottom: 16 },
+  sheetTitle: { color: c.text, fontSize: 20, fontWeight: '800' },
+  sheetSub: { color: c.textSecondary, fontSize: 14, lineHeight: 20, marginTop: 6, marginBottom: 8 },
+  pastRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.border },
   divider: { height: 1, backgroundColor: c.border, marginVertical: 10 },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 24, paddingTop: 12, paddingBottom: 14, backgroundColor: c.background, borderTopWidth: 1, borderTopColor: c.border },
 });

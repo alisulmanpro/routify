@@ -56,6 +56,7 @@ ENDPOINTS = [
     ("GET", "/api/v1/rider/service-area/detect", "rider"),
     ("PUT", "/api/v1/rider/service-area", "rider"),
     ("POST", "/api/v1/reports/generate", "rider"),
+    ("POST", "/api/v1/reports/range", "rider"),
     ("GET", "/api/v1/reports", "rider"),
     ("GET", f"/api/v1/reports/{FAKE_ID}", "rider"),
     ("GET", "/api/v1/subscriptions/me", "rider"),

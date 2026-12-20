@@ -1,3 +1,4 @@
+import { formatKm, usePrefs } from '../lib/prefs';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -27,6 +28,7 @@ const dayHeading = (key: string) => {
 
 /** History (design_pref "History"): finished routes by day, newest first. Tapping one opens its summary. */
 export default function History() {
+  const { units } = usePrefs();
   const { navigate } = useNav();
   const [routes, setRoutes] = useState<Route[] | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
@@ -68,7 +70,7 @@ export default function History() {
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
       <SectionList
         sections={sections}
         keyExtractor={(r) => r.id}
@@ -106,7 +108,7 @@ export default function History() {
             <Pressable accessibilityRole="button" onPress={() => navigate('RouteDetail', { id: item.id })} style={({ pressed }) => [s.row, index > 0 && s.divider, pressed && { opacity: 0.7 }]}>
               <View style={{ flex: 1, marginRight: 12 }}>
                 <Text style={s.name} numberOfLines={1}>{item.name || 'Route'}</Text>
-                <Text style={s.meta}>{stops} stop{stops === 1 ? '' : 's'}{item.distanceKm > 0 ? ` · ${Math.round(item.distanceKm)} km` : ''}</Text>
+                <Text style={s.meta}>{stops} stop{stops === 1 ? '' : 's'}{item.distanceKm > 0 ? ` · ${formatKm(item.distanceKm, units, { whole: true })}` : ''}</Text>
                 <View style={s.counts}>
                   <Dot color={c.success} text={`${item.summary.delivered} delivered`} />
                   {item.summary.failed ? <Dot color={c.danger} text={`${item.summary.failed} failed`} /> : null}

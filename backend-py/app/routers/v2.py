@@ -14,7 +14,7 @@ from ..http import respond, today_key
 from ..middleware import geocode_daily_limiter, geocode_limiter, limit, limit_rider, suggest_daily_limiter, suggest_limiter, upload_limiter
 from ..services import geocoding_service as geocoding
 from ..services import idempotency_service as idempotency
-from ..services import jobs
+from ..services import jobs, push_service, route_service
 from ..services import v2_service as v2
 from ..services.route_service import service_area_for
 from ..uploads import PHOTO, receive
@@ -215,6 +215,37 @@ class OptimizeBody(Schema):
     origin: Coordinates | None = None
 
 
+class RenameBody(Schema):
+    name: Text(80)
+
+
+class OrderBody(Schema):
+    deliveryIds: Annotated[list[ObjectId], Field(min_length=1, max_length=500)]
+
+
+@router.patch("/routes/{id}")
+async def rename_route(request: Request):
+    """Renames a route that is not finished."""
+    actor = await authenticate(request, "rider")
+    valid = await validate(request, params=IdParams, body=RenameBody)
+    return respond(await route_service.rename_route(actor, valid["params"].id, valid["body"].name))
+
+
+@router.delete("/routes/{id}")
+async def delete_route(request: Request):
+    """Deletes a planned route. Its stops stay as pending deliveries."""
+    actor = await authenticate(request, "rider")
+    return respond(await route_service.delete_route(actor, (await validate(request, params=IdParams))["params"].id))
+
+
+@router.put("/routes/{id}/order")
+async def reorder_route(request: Request):
+    """The rider's own order of the route's open stops (exactly those stops, each once)."""
+    actor = await authenticate(request, "rider")
+    valid = await validate(request, params=IdParams, body=OrderBody)
+    return respond(await route_service.reorder_stops(actor, valid["params"].id, valid["body"].deliveryIds))
+
+
 @router.post("/routes/{id}/optimize")
 async def optimize_route(request: Request):
     """Queues a re-optimisation of the route's open stops (the worker does it, VROOM or the built-in planner) and answers
@@ -230,6 +261,37 @@ async def optimize_route(request: Request):
                                                 "origin": valid["body"].origin.model_dump() if valid["body"].origin else None},
                              rider_id=actor["id"], route_id=route_id)
     return respond(jobs.serialize(job), 202)
+
+
+class PushTokenBody(Schema):
+    token: Annotated[str, Field(min_length=20, max_length=200)]
+    platform: Literal["ios", "android"]
+
+    @model_validator(mode="after")
+    def _expo_token(self):
+        if not push_service.valid_token(self.token):
+            raise ValueError("token must be an Expo push token")
+        return self
+
+
+class PushTokenRemove(Schema):
+    token: Annotated[str, Field(min_length=20, max_length=200)] | None = None
+
+
+@router.post("/push-token")
+async def register_push_token(request: Request):
+    """The phone's Expo push token, so the server can notify the rider when the app is closed."""
+    actor = await authenticate(request, "rider")
+    body = (await validate(request, body=PushTokenBody))["body"]
+    return respond(await push_service.register(actor["id"], body.token, body.platform))
+
+
+@router.delete("/push-token")
+async def remove_push_token(request: Request):
+    """Sign-out: this phone (or, without a token, every phone of the rider) stops getting notifications."""
+    actor = await authenticate(request, "rider")
+    body = (await validate(request, body=PushTokenRemove))["body"]
+    return respond(await push_service.unregister(actor["id"], body.token))
 
 
 @router.get("/jobs/{id}")

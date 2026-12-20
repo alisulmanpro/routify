@@ -1,3 +1,4 @@
+import { formatKm, usePrefs, type Units } from '../lib/prefs';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
@@ -6,7 +7,7 @@ import * as Location from 'expo-location';
 import { useIsFocused } from '@react-navigation/native';
 import { get, post, ApiRequestError } from '../lib/api';
 import { decodePolyline } from '../lib/polyline';
-import { openDirections as directionsTo } from '../lib/deliveryActions';
+import { useDirections } from '../components/NavAppSheet';
 import { dayLabel, formatMinutes, stopLabel, todayKey } from '../lib/format';
 import type { Route } from '../lib/types';
 import { StatusBar } from 'expo-status-bar';
@@ -55,8 +56,8 @@ const STEP_STATUS: Record<StepKind, { label: string; tone: LightTone }> = {
   upcoming: { label: 'Pending', tone: 'muted' },
 };
 
-const formatLeg = ({ km, min, road }: Leg) => {
-  const distance = km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`;
+const formatLeg = ({ km, min, road }: Leg, units: Units) => {
+  const distance = formatKm(km, units);
   // Straight-line estimates are marked with ~ until the road distance is known.
   return road ? `${distance} · ${Math.max(1, Math.round(min))} min` : `~${distance}`;
 };
@@ -69,7 +70,6 @@ const REVEAL_EVERY_MS = 450;
 const REVEAL_MAX_STOPS = 30;
 // The map draws pins for the next stops only; the list below has all of them.
 const MAP_PINS = 25;
-const openDirections = (stop: Stop) => directionsTo(stop.delivery);
 
 /**
  * The rider's live position, plus `anchor`: the point the road path and re-optimisation start from.
@@ -115,6 +115,9 @@ function useRiderPosition() {
 /** Today's route (or the one underway), or the route `routeId` (e.g. tomorrow's, planned the night before). */
 export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: boolean; routeId?: string }) {
   const { navigate, goBack } = useNav();
+  const { units } = usePrefs();
+  const openLive = useCallback(() => navigate('LiveNavigation'), [navigate]);
+  const { go: goDirections, sheet: navSheet } = useDirections(openLive);
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const { position, anchor, denied } = useRiderPosition();
@@ -268,10 +271,11 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
     const at = coordsOf(stop);
     if (at) setFocus({ ...at });
   }, []);
+  const navigateTo = useCallback((stop: Stop) => { void goDirections(stop.delivery); }, [goDirections]);
   const openStop = useCallback((stop: Stop) => navigate('DeliveryDetail', { id: stop.delivery.id }), [navigate]);
 
   // The stepper below the map as list rows: only the rows on screen are drawn, and a row redraws only when it changes.
-  const legText = legs.map(formatLeg);
+  const legText = legs.map((leg) => formatLeg(leg, units));
   const legKey = legText.join('|');
   const rows = useMemo<Row[]>(() => {
     const unmappedRows: Row[] = unmapped.map((stop, i) => ({
@@ -298,13 +302,13 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
   }, [ordered, unmapped, finished, legKey]);
 
   if (loading) {
-    return <Screen style={{ backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}><StatusBar style="dark" /><ActivityIndicator color={c.ink} /></Screen>;
+    return <Screen style={{ backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}><StatusBar style={c.statusBar} /><ActivityIndicator color={c.ink} /></Screen>;
   }
 
   if (!route) {
     return (
       <Screen style={{ backgroundColor: c.background, padding: 24, justifyContent: 'center' }}>
-        <StatusBar style="dark" />
+        <StatusBar style={c.statusBar} />
         <LightError text={error} />
         <View style={{ alignItems: 'center' }}>
           <MaterialCommunityIcons name="map-marker-path" size={48} color={c.placeholder} />
@@ -321,16 +325,17 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
   const timeLeft = roadNow ? formatMinutes(roadNow.min) : legs.some((l) => l.road) ? formatMinutes(legs.reduce((a, l) => a + l.min, 0)) : route.durationMin > 0 && planned ? formatMinutes(route.durationMin) : '—';
   // Before the start: the whole route, like the design. Underway: what is left. Finished: what was done.
   const stats = route.status === 'completed'
-    ? [{ value: `${route.progress.done}/${route.progress.total}`, label: 'stops done' }, { value: `${route.distanceKm} km`, label: 'distance' }, { value: '—', label: 'remaining' }]
+    ? [{ value: `${route.progress.done}/${route.progress.total}`, label: 'stops done' }, { value: formatKm(route.distanceKm, units), label: 'distance' }, { value: '—', label: 'remaining' }]
     : [
       { value: String(planned ? route.progress.total : total), label: planned ? 'stops' : 'stops left' },
-      { value: `${roadNow ? '' : '~'}${leftKm < 10 ? leftKm.toFixed(1) : Math.round(leftKm)} km`, label: planned ? 'distance' : 'left to drive' },
+      { value: `${roadNow ? '' : '~'}${formatKm(leftKm, units)}`, label: planned ? 'distance' : 'left to drive' },
       { value: timeLeft, label: planned ? 'est. time' : 'remaining' },
     ];
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
+      {navSheet}
       <View style={{ flex: 1 }}>
       <FlashList
         ref={page}
@@ -346,7 +351,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
             {row.type === 'start' ? <Step kind="start" title={position ? 'Your location' : 'Start point'} subtitle={position ? 'Live GPS' : 'Where the route was planned from'} isFirst />
               : row.type === 'finish' ? <Step kind="finish" title="Route complete" subtitle={`${row.left} stop${row.left === 1 ? '' : 's'} to go`} done={row.left === 0} isLast />
                 : row.type === 'section' ? <Text style={s.section}>Completed</Text>
-                  : <StopRow row={row} selected={!!row.selected || selectedId === row.key} onSelect={select} onPin={startPin} onOpen={openStop} />}
+                  : <StopRow row={row} selected={!!row.selected || selectedId === row.key} onSelect={select} onPin={startPin} onOpen={openStop} onNavigate={navigateTo} />}
           </View>
         )}
         ListFooterComponent={<View style={s.sheetEnd} />}
@@ -396,7 +401,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
             icon={<Ionicons name="navigate-outline" size={22} color={c.onInk} />}
             onPress={() => void startRoute()} loading={starting} style={{ marginTop: 24 }} />
         ) : route.status === 'active' && total ? (
-          <LightButton title="Start navigation" icon={<Ionicons name="navigate-outline" size={22} color={c.onInk} />} onPress={() => navigate('LiveNavigation')} style={{ marginTop: 24 }} />
+          <LightButton title="Start navigation" icon={<Ionicons name="navigate-outline" size={22} color={c.onInk} />} onPress={() => { const next = route.stops.find(isOpen); if (next) void goDirections(next.delivery); else navigate('LiveNavigation'); }} style={{ marginTop: 24 }} />
         ) : null}
         {planned ? (
           // Add stops with this route's stops on the list: add or remove, then Review plans the route again with them.
@@ -456,8 +461,8 @@ type StopRowData = {
 type Row = { type: 'start'; key: string } | { type: 'finish'; key: string; left: number } | { type: 'section'; key: string } | StopRowData;
 
 /** A stop's row in the stepper. Memoised: handlers are stable, so only a row whose own data changes redraws. */
-const StopRow = memo(function StopRow({ row, selected, onSelect, onPin, onOpen }: {
-  row: StopRowData; selected: boolean; onSelect: (stop: Stop) => void; onPin: (stop: Stop) => void; onOpen: (stop: Stop) => void;
+const StopRow = memo(function StopRow({ row, selected, onSelect, onPin, onOpen, onNavigate }: {
+  row: StopRowData; selected: boolean; onSelect: (stop: Stop) => void; onPin: (stop: Stop) => void; onOpen: (stop: Stop) => void; onNavigate: (stop: Stop) => void;
 }) {
   const { stop } = row;
   return (
@@ -467,7 +472,7 @@ const StopRow = memo(function StopRow({ row, selected, onSelect, onPin, onOpen }
       onPress={() => onSelect(stop)}
       onPin={row.pin ? () => onPin(stop) : undefined}
       onOpen={row.open ? () => onOpen(stop) : undefined}
-      onNavigate={row.directions ? () => openDirections(stop) : undefined}
+      onNavigate={row.directions ? () => onNavigate(stop) : undefined}
     />
   );
 });
@@ -557,7 +562,7 @@ const DOT = 26;
 const s = StyleSheet.create({
   mapEmpty: { alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: c.soft },
   muted: { color: c.textSecondary, fontSize: 14 },
-  back: { position: 'absolute', left: 20, width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
+  back: { position: 'absolute', left: 20, width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
   sheet: { marginTop: -24, backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 24, paddingTop: 10, paddingBottom: 28 },
   // The sheet's rows and its bottom padding, now that the stops are list rows under the sheet's header.
   sheetRow: { backgroundColor: c.surface, paddingHorizontal: 24 },
@@ -582,6 +587,6 @@ const s = StyleSheet.create({
   navBtn: { backgroundColor: c.ink, borderColor: c.ink },
   section: { color: c.textSecondary, fontSize: 13, fontWeight: '600', letterSpacing: 1, textTransform: 'uppercase', marginTop: 20, marginBottom: 6 },
   pinBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: 6, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: c.linkBg },
-  pinBar: { position: 'absolute', left: 16, right: 16, bottom: 36, padding: 16, borderRadius: 20, backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+  pinBar: { position: 'absolute', left: 16, right: 16, bottom: 36, padding: 16, borderRadius: 20, backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
   openBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 10, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border },
 });

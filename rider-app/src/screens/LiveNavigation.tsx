@@ -1,3 +1,4 @@
+import { formatKm, formatMeters, usePrefs } from '../lib/prefs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -10,7 +11,7 @@ import { LightButton, LightError } from '../components/LightKit';
 import GoogleRouteMap, { type Coordinates, type MapStop } from '../components/GoogleRouteMap';
 import { post, ApiRequestError } from '../lib/api';
 import { decodePolyline } from '../lib/polyline';
-import { openDirections } from '../lib/deliveryActions';
+import { useDirections } from '../components/NavAppSheet';
 import { formatMinutes, stopCardText, stopLabel, todayKey } from '../lib/format';
 import { TEST_LOCATION } from '../lib/location';
 import type { Route } from '../lib/types';
@@ -39,7 +40,6 @@ const coordsOf = (stop: Stop): Coordinates | null => {
   return latitude == null || longitude == null ? null : { latitude, longitude };
 };
 const isOpen = (stop: Stop) => stop.delivery.status === 'pending' || stop.delivery.status === 'in_progress';
-const distanceText = (m: number) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`);
 
 /** "Turn left onto High Street" from an OSRM step. */
 function instruction(step: Step | undefined): { text: string; icon: McName } {
@@ -98,6 +98,8 @@ function useLivePosition() {
 // Turn-by-turn guidance to each stop in route order, inside the app.
 export default function LiveNavigation() {
   const { navigate, resetTo } = useNav();
+  const { units } = usePrefs();
+  const { go: openDirections, sheet: navSheet } = useDirections();
   const insets = useSafeAreaInsets();
   const { position, anchor, heading, denied } = useLivePosition();
   const [route, setRoute] = useState<Route | null>(null);
@@ -157,13 +159,13 @@ export default function LiveNavigation() {
   // the last stop there opens Route complete. Coming back here reloads the route.
   const finishStop = (step: 'proof' | 'fail') => { if (current) { setGuidance(null); navigate('DeliveryDetail', { id: current.delivery.id, step }); } };
 
-  if (loading) return <Screen style={{ backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}><StatusBar style="dark" /><ActivityIndicator color={c.ink} /></Screen>;
+  if (loading) return <Screen style={{ backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}><StatusBar style={c.statusBar} /><ActivityIndicator color={c.ink} /></Screen>;
   if (!route || route.status !== 'active' || !current) {
     // Finished routes have their own summary; otherwise there is nothing to navigate.
     const finished = route && route.status !== 'planned' && !current;
     return (
       <Screen style={{ backgroundColor: c.background, padding: 24, justifyContent: 'center' }}>
-        <StatusBar style="dark" />
+        <StatusBar style={c.statusBar} />
         <LightError text={error} />
         <View style={{ alignItems: 'center' }}>
           <MaterialCommunityIcons name={finished ? 'flag-checkered' : 'navigation-variant-outline'} size={48} color={c.placeholder} />
@@ -178,11 +180,12 @@ export default function LiveNavigation() {
   }
 
   const { title, address } = stopCardText(current.delivery);
-  const away = live ? `${live.km < 1 ? `${Math.round(live.km * 1000)} m` : `${live.km.toFixed(1)} km`} · ${formatMinutes(live.min)}` : toTarget != null ? `~${distanceText(toTarget)}` : '';
+  const away = live ? `${formatKm(live.km, units)} · ${formatMinutes(live.min)}` : toTarget != null ? `~${formatMeters(toTarget, units)}` : '';
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-      <StatusBar style="dark" />
+      <StatusBar style={c.statusBar} />
+      {navSheet}
       <View style={{ flex: 1 }}>
         <GoogleRouteMap light stops={mapStops} maxStops={25} position={position} path={live?.path ?? []} order={target ? [target] : []} follow={!!position} heading={heading} style={{ height: '100%' }} />
 
@@ -202,7 +205,7 @@ export default function LiveNavigation() {
           <View style={{ flex: 1 }}>
             {arrived ? <Text style={s.turnText}>You have arrived</Text> : (
               <>
-                {toTurn != null ? <Text style={s.turnDistance}>{distanceText(toTurn)}</Text> : null}
+                {toTurn != null ? <Text style={s.turnDistance}>{formatMeters(toTurn, units)}</Text> : null}
                 <Text style={s.turnText} numberOfLines={2}>{nextTurn.text}</Text>
               </>
             )}
@@ -228,7 +231,7 @@ export default function LiveNavigation() {
         {away ? <Text style={s.away}>{away}</Text> : null}
         {!target ? <Text style={{ color: c.warning, fontSize: 14, marginTop: 6 }}>This stop has no map location. Use Navigate or set a pin on the route map.</Text> : null}
 
-        {/* Voice directions in Google Maps, as before. */}
+        {/* Voice directions in the rider's navigation app (asks first, or uses the saved choice). */}
         <Pressable accessibilityRole="button" onPress={() => openDirections(current.delivery)} style={({ pressed }) => [s.navigate, pressed && { opacity: 0.88 }]}>
           <Ionicons name="navigate-outline" size={24} color="#fff" />
           <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700' }}>Navigate</Text>
@@ -256,10 +259,10 @@ export default function LiveNavigation() {
 
 const s = StyleSheet.create({
   topRow: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  pill: { paddingHorizontal: 18, height: 44, borderRadius: 22, backgroundColor: '#fff', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
+  pill: { paddingHorizontal: 18, height: 44, borderRadius: 22, backgroundColor: c.surface, justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
   pillText: { color: c.text, fontSize: 16, fontWeight: '700' },
-  round: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
-  banner: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 18, backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 5 },
+  round: { width: 48, height: 48, borderRadius: 24, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
+  banner: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 18, backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 5 },
   turnIcon: { width: 46, height: 46, borderRadius: 12, backgroundColor: c.link, alignItems: 'center', justifyContent: 'center' },
   turnDistance: { color: c.text, fontSize: 18, fontWeight: '800' },
   turnText: { color: c.textLabel, fontSize: 15, fontWeight: '500' },

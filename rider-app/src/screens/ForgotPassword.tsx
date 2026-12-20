@@ -71,7 +71,7 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
-        <StatusBar style="dark" />
+        <StatusBar style={c.statusBar} />
         <KeyboardAwareScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
           <LightBrand />
           <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBack} hitSlop={10} style={s.back}>

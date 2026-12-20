@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, Vibration, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView, RevealingTextInput } from '../components/KeyboardAware';
@@ -13,11 +13,13 @@ import { DuplicatePrompt } from '../components/StopPrompts';
 import ConfirmStop from '../components/scan/ConfirmStop';
 import PinSheet, { type PinResult } from '../components/PinSheet';
 import ImportSheet from '../components/ImportSheet';
+import { usePlanGate } from '../components/PlanNudge';
 import StopLines from '../components/StopLines';
 import { get, del, ApiRequestError } from '../lib/api';
 import { getRouteOrigin } from '../lib/location';
 import { checkAddress, createStop, DuplicateStopError } from '../lib/stops';
 import { forgetPendingStop, outboxFor, pendingStops, refusedStops, retryRefusedStops } from '../lib/outbox';
+import { buzz } from '../lib/prefs';
 import { findDuplicate, type Duplicate } from '../lib/duplicates';
 import { NATIVE_BUILD_HINT, loadVoicePanel } from '../lib/optionalNative';
 import { dayLabel, isOnlyEircode, normalizeEircodes } from '../lib/format';
@@ -42,7 +44,7 @@ const SUGGEST_MIN_CHARS = 4;
 // Step 2 of Add route: add stops as fast as possible. Each stop is saved straight away (for the route's day), so nothing is lost.
 // With `routeId` (Edit stops on a planned route), that route's stops are on the list too, and Review plans it again.
 export default function AddStops({ name, date, routeId }: { name: string; date: string; routeId?: string }) {
-  const { navigate, goBack } = useNav();
+  const { navigate, goBack, resetTo } = useNav();
   const { user } = useAuth();
   const addressRef = useRef<TextInput>(null);
   const [stops, setStops] = useState<Delivery[]>([]);
@@ -63,6 +65,11 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
   const [mapFound, setMapFound] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
+  // The server refused the stop for lack of a plan: the error offers an Upgrade link to the paywall.
+  const [planRequired, setPlanRequired] = useState(false);
+  // Without a working plan (never started, or ended) every way of adding stops opens the plan popup instead.
+  const plan = usePlanGate();
+  const gate = (fn: () => void) => { if (plan.blocked) { Keyboard.dismiss(); plan.show(); } else fn(); };
   const [sheet, setSheet] = useState<Sheet>(null);
   const [voice, setVoice] = useState(false);
   // Eircodes picked from a photo of a sheet: Import checks and adds them (null when Import reads a file).
@@ -72,6 +79,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
   // (and Rescan / Scan next) opens Confirm stop for the Eircode it read, to add parcel after parcel.
   const scanFor = useRef<'field' | 'batch'>('batch');
   const openScanner = (mode: 'field' | 'batch') => { scanFor.current = mode; setSheet('scan'); };
+  const planGuard = () => { if (!plan.blocked) return false; Keyboard.dismiss(); plan.show(); return true; };
   // The Eircode Confirm stop is showing (Scan button flow).
   const [confirming, setConfirming] = useState<string | null>(null);
   // A stop that is already on the list: shown instead of adding it, with an explicit "Add anyway".
@@ -179,7 +187,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
   };
 
   const reset = (focus = true) => {
-    setAddress(''); setParcel(''); setPicked(null); setSuggestions([]); setUnsure(false); setError(''); setAllowDuplicate(false);
+    setAddress(''); setParcel(''); setPicked(null); setSuggestions([]); setUnsure(false); setError(''); setPlanRequired(false); setAllowDuplicate(false);
     placeSession.current = newPlaceSession();
     if (focus) setTimeout(() => addressRef.current?.focus(), 50);
   };
@@ -189,7 +197,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
   const save = async (raw: string, location: Point | null, { normalized, precise = true, duplicateOk = false }: { normalized?: string | null; precise?: boolean; duplicateOk?: boolean } = {}) => {
     const stop = await createStop({ raw, parcel, date, location, normalized, precise, existing: stops, allowDuplicate: duplicateOk });
     setStops((list) => [...list, stop]);
-    Vibration.vibrate(30);
+    buzz(30);
     reset();
   };
 
@@ -199,7 +207,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
     const raw = normalizeEircodes(address.trim());
     if (raw.length < 5) { setError('Enter the delivery address, a postcode, or drop a pin.'); return; }
     setAdding(true);
-    setError('');
+    setError(''); setPlanRequired(false);
     try {
       if (picked && picked.label === address) { await save(raw, picked, { normalized: picked.normalized, precise: !picked.approximate, duplicateOk }); return; }
       if (anyway) { await save(raw, null, { duplicateOk }); return; }
@@ -221,6 +229,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
         setDuplicate({ found: err.duplicate, addAnyway: () => { setAllowDuplicate(true); void add(anyway, true); } });
         return;
       }
+      setPlanRequired(err instanceof ApiRequestError && err.code === 'SUBSCRIPTION_REQUIRED');
       setError(err instanceof ApiRequestError ? err.message : 'Could not add this stop. Check your connection and try again.');
     } finally {
       setAdding(false);
@@ -242,6 +251,23 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
       } },
     ]);
   }, []);
+
+  // The whole list at once (not for a planned route's stops: those are changed from its own screen).
+  const removeAll = () => {
+    const all = stops;
+    if (!all.length) return;
+    Alert.alert(`Delete all ${all.length} stops?`, 'This removes every stop on this list. It cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete all', style: 'destructive', onPress: async () => {
+        setError('');
+        const results = await Promise.allSettled(all.map((stop) => (stop.flags.includes('pending_sync') ? forgetPendingStop(stop.id) : del(`/deliveries/${stop.id}`))));
+        const gone = new Set(all.filter((_, i) => results[i].status === 'fulfilled').map((d) => d.id));
+        setStops((list) => list.filter((d) => !gone.has(d.id)));
+        if (gone.size === all.length) { resetTo('Dashboard'); return; }
+        setError(`${all.length - gone.size} stop${all.length - gone.size === 1 ? '' : 's'} could not be removed. Check your connection and try again.`);
+      } },
+    ]);
+  };
 
   const onPin = (pin: PinResult) => {
     setSheet(null);
@@ -291,7 +317,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
     setTimeout(() => setHighlight((id) => (id === stop.id ? null : id)), 2500);
   };
 
-  const review = () => navigate('RoutePreview', { name, date, ids: stops.map((d) => d.id) });
+  const review = () => { if (planGuard()) return; navigate('RoutePreview', { name, date, ids: stops.map((d) => d.id) }); };
   // Planning needs every stop on the server: stops still on the phone hold Review until they are sent.
   const unsent = stops.filter((d) => d.flags.includes('pending_sync') && !d.flags.includes('sync_failed')).length;
   const refusedCount = stops.filter((d) => d.flags.includes('sync_failed')).length;
@@ -326,6 +352,11 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
             {/* Not in the design; kept so the rider can see which route and day the stops go to. */}
             <Text style={s.context} numberOfLines={1}>{name} · {dayLabel(date)}</Text>
           </View>
+          {!routeId && stops.length > 0 ? (
+            <Pressable accessibilityRole="button" onPress={removeAll} hitSlop={12} accessibilityLabel="Delete all stops">
+              <Ionicons name="trash-outline" size={24} color={c.danger} />
+            </Pressable>
+          ) : null}
         </View>
 
         {/* Address: required. Eircode, street, place name or postcode. */}
@@ -333,12 +364,12 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
           <Ionicons name={located ? 'location' : 'search'} size={22} color={located ? c.success : c.textSecondary} />
           <RevealingTextInput
             ref={addressRef} value={address} onChangeText={typeAddress} placeholder="Eircode or address" placeholderTextColor={c.placeholder}
-            style={s.input} autoFocus multiline blurOnSubmit returnKeyType="done" onSubmitEditing={() => void add()}
+            style={s.input} autoFocus={!plan.blocked} onFocus={() => { if (plan.blocked) { Keyboard.dismiss(); plan.show(); } }} multiline blurOnSubmit returnKeyType="done" onSubmitEditing={() => void add()}
           />
           {searching && wantSuggestions ? <ActivityIndicator size="small" color={c.textSecondary} /> : address ? (
             <Pressable accessibilityRole="button" onPress={() => typeAddress('')} hitSlop={8} accessibilityLabel="Clear"><Ionicons name="close-circle" size={20} color={c.placeholder} /></Pressable>
           ) : null}
-          <Pressable accessibilityRole="button" onPress={() => openScanner('field')} hitSlop={8} accessibilityLabel="Scan the Eircode into this field"><MaterialCommunityIcons name="line-scan" size={24} color={c.link} /></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => gate(() => openScanner('field'))} hitSlop={8} accessibilityLabel="Scan the Eircode into this field"><MaterialCommunityIcons name="line-scan" size={24} color={c.link} /></Pressable>
         </View>
 
         {shownSuggestions.length ? (
@@ -377,18 +408,27 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
               <MaterialCommunityIcons name="barcode" size={20} color={c.textSecondary} />
               <RevealingTextInput value={parcel} onChangeText={setParcel} placeholder="Parcel ID (optional)" placeholderTextColor={c.placeholder}
                 style={s.input} autoCapitalize="characters" autoCorrect={false} maxLength={80} returnKeyType="done" onSubmitEditing={() => void add()} />
-              <Pressable accessibilityRole="button" onPress={() => setSheet('barcode')} hitSlop={8} accessibilityLabel="Scan the parcel barcode"><MaterialCommunityIcons name="barcode-scan" size={22} color={c.link} /></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => gate(() => setSheet('barcode'))} hitSlop={8} accessibilityLabel="Scan the parcel barcode"><MaterialCommunityIcons name="barcode-scan" size={22} color={c.link} /></Pressable>
             </View>
-            <LightButton title="Add stop" icon={<Ionicons name="add" size={22} color={c.onInk} />} onPress={() => void add()} loading={adding} disabled={address.trim().length < 5} style={{ marginTop: 12 }} />
+            <LightButton title="Add stop" icon={<Ionicons name="add" size={22} color={c.onInk} />} onPress={() => gate(() => void add())} loading={adding} disabled={address.trim().length < 5} style={{ marginTop: 12 }} />
           </>
         ) : null}
-        {error ? <View style={{ marginTop: 12 }}><LightError text={error} /></View> : null}
+        {error ? (
+          <View style={{ marginTop: 12 }}>
+            <LightError text={error} />
+            {planRequired ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Upgrade" onPress={() => navigate('Paywall', { toHome: true, retryDate: date })} hitSlop={8} style={{ alignSelf: 'flex-start', marginTop: 8 }}>
+                <Text style={{ color: c.link, fontSize: 16, fontWeight: '700' }}>Upgrade</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
 
         <View style={s.modes}>
-          <Mode icon="line-scan" label="Scan" onPress={() => openScanner('batch')} />
-          <Mode icon="microphone-outline" label="Voice" active={voice} onPress={() => setVoice((v) => !v)} />
-          <Mode icon="text-recognition" label="Sheet" onPress={() => setSheet('sheet')} />
-          <Mode icon="file-download-outline" label="Import" onPress={() => { setSheetCodes(null); setSheet('import'); }} />
+          <Mode icon="line-scan" label="Scan" onPress={() => gate(() => openScanner('batch'))} />
+          <Mode icon="microphone-outline" label="Voice" active={voice} onPress={() => gate(() => setVoice((v) => !v))} />
+          <Mode icon="text-recognition" label="Sheet" onPress={() => gate(() => setSheet('sheet'))} />
+          <Mode icon="file-download-outline" label="Import" onPress={() => gate(() => { setSheetCodes(null); setSheet('import'); })} />
         </View>
 
         {voice ? (
@@ -416,8 +456,8 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
           <>
             {/* Refused by the server, not offline: say why and offer the fix. */}
             <LightError text={`${refusedCount} stop${refusedCount === 1 ? ' was' : 's were'} not saved. ${refused.error}`} />
-            <LightButton title={needsPlan ? 'Start free trial' : 'Try again'} loading={retrying}
-              onPress={() => (needsPlan ? navigate('Paywall') : void retryRefused())} style={{ marginTop: 10 }} />
+            <LightButton title={needsPlan ? 'Upgrade' : 'Try again'} loading={retrying}
+              onPress={() => (needsPlan ? navigate('Paywall', { toHome: true, retryDate: date }) : void retryRefused())} style={{ marginTop: 10 }} />
           </>
         ) : (
           <LightButton
@@ -430,7 +470,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
       <DuplicatePrompt duplicate={duplicate?.found ?? null} onView={() => duplicate && viewStop(duplicate.found.stop)}
         onAddAnyway={() => { const next = duplicate?.addAnyway; setDuplicate(null); next?.(); }} onCancel={() => setDuplicate(null)} />
       <ConfirmStop eircode={confirming} date={date} near={origin || area} existing={stops}
-        onAdded={(stop) => { setStops((list) => [...list, stop]); Vibration.vibrate(30); }}
+        onAdded={(stop) => { setStops((list) => [...list, stop]); buzz(30); }}
         onRescan={() => { setConfirming(null); openScanner('batch'); }}
         onViewStop={(stop) => { setConfirming(null); viewStop(stop); }}
         onClose={() => setConfirming(null)} />
@@ -441,6 +481,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
         onTypeInstead={typeInstead} onClose={() => setSheet(null)} />
       <ImportSheet visible={sheet === 'import'} date={date} stops={stops} near={origin || area} eircodes={sheetCodes} onClose={() => { setSheet(null); setSheetCodes(null); }}
         onImported={(created) => setStops((list) => [...list, ...created])} />
+      {plan.sheet}
     </Screen>
   );
 }

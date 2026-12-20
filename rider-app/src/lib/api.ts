@@ -250,7 +250,7 @@ export const get = <T,>(path: string, query?: Options['query']) => api<T>(path, 
 export const post = <T,>(path: string, body?: unknown, signal?: AbortSignal) => api<T>(path, { method: 'POST', body, signal });
 export const patch = <T,>(path: string, body?: unknown) => api<T>(path, { method: 'PATCH', body });
 export const put = <T,>(path: string, body?: unknown) => api<T>(path, { method: 'PUT', body });
-export const del = <T,>(path: string) => api<T>(path, { method: 'DELETE' });
+export const del = <T,>(path: string, body?: unknown) => api<T>(path, { method: 'DELETE', body });
 
 /** Uploads a local file. Pass `fileName` for documents: the server reads the type from its extension. */
 export async function postFile<T>(path: string, fileUri: string, fieldName: string, mimeType: string, fileName?: string, extraHeaders: Record<string, string> = {}) {
