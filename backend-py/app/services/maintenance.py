@@ -8,7 +8,7 @@ from datetime import timedelta
 from ..db import db
 from ..http import now
 from ..logger import log
-from . import alerts, jobs, push_service
+from . import alerts, client_errors, jobs, push_service
 
 
 async def run_maintenance() -> None:
