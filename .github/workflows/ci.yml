@@ -39,7 +39,9 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: prisma generate
       - run: ruff check .
-      - run: pytest -q
+      - name: Run pytest with stall diagnostics
+        run: pytest -vv -o faulthandler_timeout=60 --durations=15
+        timeout-minutes: 15
 
   rider-app:
     runs-on: ubuntu-latest

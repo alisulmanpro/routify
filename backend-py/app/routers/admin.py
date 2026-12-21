@@ -5,11 +5,14 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Request
 from pydantic import Field, StringConstraints, field_validator, model_validator
 
-from ..auth import authenticate
-from ..http import ApiJSONResponse, respond
+from ..auth import authenticate, invalidate_user
+from ..db import db
+from ..errors import not_found
+from ..http import ApiJSONResponse, now, respond
+from ..security import hash_password
 from ..services import admin_service as admin
+from ..services import auth_service, client_errors, google_usage
 from ..services import delivery_service as deliveries
-from ..services import google_usage
 from ..services import payment_service as payments
 from ..services.audit_service import audit
 from ..services.settings_service import get_settings, update_settings
@@ -83,6 +86,10 @@ class RiderPatch(Schema):
     status: Literal["active", "suspended"]
 
 
+class RiderPassword(Schema):
+    newPassword: Annotated[str, StringConstraints(min_length=6, max_length=128)]
+
+
 @router.get("/riders")
 async def riders(request: Request):
     await _admin(request)
@@ -99,6 +106,25 @@ async def update_rider(request: Request):
     updated = await admin.update_rider(valid["params"].id, body)
     await _log(request, "rider.update", "user", updated["id"], body)
     return respond(updated)
+
+
+@router.post("/riders/{id}/password")
+async def reset_rider_password(request: Request):
+    await _admin(request)
+    valid = await validate(request, params=IdParams, body=RiderPassword)
+    user = await db.user.find_unique(where={"id": valid["params"].id})
+    if not user or str(user.role) != "rider":
+        raise not_found("Rider not found")
+    password = valid["body"].newPassword
+    await auth_service._assert_password_policy(password)
+    password_hash = await hash_password(password)
+    await db.refreshtoken.update_many(where={"userId": user.id, "revokedAt": None}, data={"revokedAt": now()})
+    await db.passwordreset.update_many(where={"userId": user.id, "usedAt": None}, data={"usedAt": now()})
+    user = await db.user.update(where={"id": user.id}, data={"passwordHash": password_hash, "tokenVersion": {"increment": 1}, "failedLoginCount": 0, "lockedUntil": None})
+    await invalidate_user(user.id)
+    await _log(request, "rider.password_reset", "user", user.id, {})
+    await auth_service._notify_password_changed(user)
+    return respond({"reset": True})
 
 
 # Deliveries
@@ -280,6 +306,56 @@ async def update_payment(request: Request):
     payment = await payments.set_status(valid["params"].id, body["status"])
     await _log(request, "payment.update", "payment", payment.id, body)
     return respond(admin.serialize_payment(payment))
+
+
+# Client crash / bug reports (rider app + admin web). One row per fingerprint; repeat reports bump count.
+class IssuesQuery(Pagination):
+    status: Literal["open", "resolved", "ignored"] | None = None
+    source: Literal["rider_app", "admin_web"] | None = None
+    search: Search = None
+
+
+class IssuePatch(Schema):
+    status: Literal["open", "resolved", "ignored"]
+
+
+@router.get("/issues")
+async def list_issues(request: Request):
+    await _admin(request)
+    query = (await validate(request, query=IssuesQuery))["query"]
+    items, meta = await client_errors.list_issues(query.provided())
+    return respond(items, meta=meta)
+
+
+@router.get("/issues/summary")
+async def issues_summary(request: Request):
+    await _admin(request)
+    return respond(await client_errors.summary())
+
+
+@router.get("/issues/{id}")
+async def get_issue(request: Request):
+    await _admin(request)
+    params = (await validate(request, params=IdParams))["params"]
+    return respond(await client_errors.get_issue(params.id))
+
+
+@router.patch("/issues/{id}")
+async def update_issue(request: Request):
+    actor = await _admin(request)
+    valid = await validate(request, params=IdParams, body=IssuePatch)
+    status = valid["body"].status
+    updated = await client_errors.set_status(valid["params"].id, status, actor["id"])
+    await _log(request, "issue.update", "client_error", updated["id"], {"status": status})
+    return respond(updated)
+
+
+@router.post("/issues/mark-seen")
+async def mark_issues_seen(request: Request):
+    actor = await _admin(request)
+    result = await client_errors.mark_seen(actor["id"])
+    await _log(request, "issue.mark_seen", "client_error", None, {"count": result["count"]})
+    return respond(result)
 
 
 # Settings + audit

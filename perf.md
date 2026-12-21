@@ -205,8 +205,8 @@ the "VROOM solve" column of the Phase 6a table, still to be measured (ISSUE-31).
 ## Phase 8 — Load testing (k6 / Locust)
 
 **Status: the suite is written, nothing has been measured.** There is no staging
-environment to load (ISSUE-35): `render.yaml` defines one service (`routify-api`,
-the production one), the app points at a laptop on the LAN, and no config file
+environment to load (ISSUE-35): the production deployment runs one API service
+(see `docs/DEPLOY_ORACLE.md`), the app points at a laptop on the LAN, and no config file
 names a staging host. The scripts refuse to run against anything that is not
 clearly a staging host, so nothing was sent anywhere — no request reached
 production.
@@ -253,7 +253,7 @@ Nothing was measured on staging. The run needs a staging API in
 
 ### What the staging environment needs before the run
 
-- Its own service and database (P7.5): a second Render service on a separate Neon
+- Its own service and database (P7.5): a second API deployment on a separate Neon
   branch, with separate keys and the worker process running (`python -m app.worker`,
   ISSUE-32) — route optimisation runs in the worker, not in the API.
 - Riders must be able to create stops: a plan per rider (`pro`, not the trial plan:

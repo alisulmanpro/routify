@@ -100,6 +100,25 @@ enum AuditStatus {
   failure
 }
 
+// Client crash and bug reports (rider app / admin web). One row per fingerprint; repeat reports increment count.
+enum ClientErrorSource {
+  rider_app
+  admin_web
+}
+
+enum ClientErrorKind {
+  render_crash
+  unhandled_error
+  api_error
+  manual
+}
+
+enum ClientErrorStatus {
+  open
+  resolved
+  ignored
+}
+
 model User {
   id                   String          @id @db.VarChar(24)
   fullName             String          @db.VarChar(120)
@@ -481,6 +500,44 @@ model AuditLog {
   @@index([action])
   @@index([createdAt(sort: Desc)])
   @@map("audit_logs")
+}
+
+// Crash / bug reports from the rider app and the admin console. The client never sends personal data; the API scrubs
+// every field again and caps its length. The same fingerprint (source + normalised message + top stack frame) bumps
+// count and lastSeenAt instead of creating another row. A resolved issue that appears again reopens.
+model ClientError {
+  id          String            @id @db.VarChar(24)
+  /// sha256 of source + normalised message + normalised top stack frame.
+  fingerprint String            @unique @db.VarChar(64)
+  source      ClientErrorSource
+  kind        ClientErrorKind
+  message     String            @db.VarChar(500)
+  stackTop    String?           @db.VarChar(2000)
+  /// The screen or route it happened on.
+  screen      String?           @db.VarChar(200)
+  appVersion  String?           @db.VarChar(40)
+  platform    String?           @db.VarChar(40)
+  osVersion   String?           @db.VarChar(80)
+  updateId    String?           @db.VarChar(64)
+  /// Null for admin-web reports and for a rider who was signed out. No foreign key: the history outlives the account.
+  riderId     String?           @db.VarChar(24)
+  count       Int               @default(1)
+  firstSeenAt DateTime          @default(now())
+  lastSeenAt  DateTime          @default(now())
+  status      ClientErrorStatus @default(open)
+  resolvedAt  DateTime?
+  resolvedBy  String?           @db.VarChar(24)
+  /// When an admin last saw this issue / pressed "mark all seen"; a new occurrence clears it again.
+  seenAt      DateTime?
+  seenBy      String?           @db.VarChar(24)
+
+  @@index([status, lastSeenAt(sort: Desc)])
+  @@index([source, lastSeenAt(sort: Desc)])
+  @@index([lastSeenAt(sort: Desc)])
+  @@index([status, seenAt])
+  @@index([status, resolvedAt])
+  @@index([riderId])
+  @@map("client_errors")
 }
 
 model Setting {

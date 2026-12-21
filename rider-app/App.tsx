@@ -22,7 +22,10 @@ import { configureRevenueCat, identifyRider } from './src/lib/revenuecat';
 import AnimatedSplash from './src/components/AnimatedSplash';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { RootErrorFallback, ScreenErrorFallback } from './src/components/ErrorScreens';
+import { installClientErrorReporting } from './src/lib/clientErrors';
 
+// Catch JS errors outside React's boundaries too; the reporter is fire-and-forget.
+installClientErrorReporting();
 // Once per app launch (no-op in Expo Go or without a key).
 configureRevenueCat();
 // The native splash stays up until AnimatedSplash has drawn its first frame (it takes over seamlessly).
@@ -105,7 +108,7 @@ function ScreenHost() {
       <BackBar />
       <View style={{ flex: 1 }}>
         {/* One broken screen shows a way out instead of closing the app; opening another screen tries again. */}
-        <ErrorBoundary context="screen" resetKeys={[current.name, current.params]} fallback={(p) => <ScreenErrorFallback {...p} />}>
+        <ErrorBoundary context="screen" screen={current.name} resetKeys={[current.name, current.params]} fallback={(p) => <ScreenErrorFallback {...p} />}>
           <ScreenRouter />
         </ErrorBoundary>
       </View>

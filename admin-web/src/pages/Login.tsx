@@ -24,7 +24,7 @@ export default function Login() {
   return (
     <div className="login-screen">
       <form className="login-card" onSubmit={submit}>
-        <div className="brand"><span className="brand-mark">dp</span><span>delivery<span className="brand-accent">pilot</span></span></div>
+        <div className="brand"><span className="brand-mark">R</span><span>Rout<span className="brand-accent">ify</span></span></div>
         <p className="heading-copy">Sign in to the platform admin console.</p>
         {error && <div className="error-banner">{error}</div>}
         <label className="field-label" htmlFor="email">Email</label>

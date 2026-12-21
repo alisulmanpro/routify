@@ -263,6 +263,10 @@ upload_limiter = RateLimiter("upload", 15 * 60, 120)
 geocode_limiter = RateLimiter("geocode", 15 * 60, 200, "Too many address checks. Wait a moment and try again.", store="memory")
 # Suggestions are requested while the rider types, so they get a bigger allowance than full lookups.
 suggest_limiter = RateLimiter("geocode-suggest", 15 * 60, 1500, "Too many address searches. Wait a moment and try again.", store="memory")
+# Crash reports are rare; these only stop a broken loop from flooding the database. Throttled reports are dropped
+# silently (the endpoint still answers success), so an app bug never turns into a retry storm.
+client_error_ip_limiter = RateLimiter("client-error-ip", 15 * 60, 60, "Too many error reports; they are being dropped.", store="memory")
+client_error_user_limiter = RateLimiter("client-error-user", 15 * 60, 30, "Too many error reports; they are being dropped.", store="memory")
 # Per rider per day (P5.5), shared by every worker (database): caps what one account (or a stuck app loop) can spend on
 # Google. Address lookups (check, pin, picked suggestion) and suggestions while typing are counted separately.
 DAY = 24 * 60 * 60
@@ -314,7 +318,11 @@ class ApiRateLimitMiddleware:
 
 JSON_BODY_LIMIT = 1024 * 1024
 UPLOAD_BODY_LIMIT = 11 * 1024 * 1024  # largest upload (10 MB document) plus multipart overhead
+# A crash report is a few fields, never a request body: keep the limit tight so this endpoint cannot be used to
+# buffer large payloads.
+CLIENT_ERROR_BODY_LIMIT = 16 * 1024
 _UPLOAD_PATH = re.compile(r"^/api/(v1/deliveries/(import/(pdf|file)|[0-9a-fA-F]{24}/proof)|v2/uploads/proof)$")
+_CLIENT_ERROR_PATH = "/api/v1/client-errors"
 
 
 class BodyTooLarge(AppError):
@@ -331,7 +339,10 @@ class BodyLimitMiddleware:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        limit = UPLOAD_BODY_LIMIT if _UPLOAD_PATH.match(scope.get("path", "")) else JSON_BODY_LIMIT
+        path = scope.get("path", "")
+        limit = (UPLOAD_BODY_LIMIT if _UPLOAD_PATH.match(path)
+                 else CLIENT_ERROR_BODY_LIMIT if path == _CLIENT_ERROR_PATH
+                 else JSON_BODY_LIMIT)
         declared = Headers(scope=scope).get("content-length")
         if declared is not None and (not declared.isdigit() or int(declared) > limit):
             status, body = json_error(413, "PAYLOAD_TOO_LARGE", "Request body is too large")

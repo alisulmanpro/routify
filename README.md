@@ -88,7 +88,7 @@ flowchart LR
 | [`infra/routing/`](infra/routing) | OSRM + VROOM self-hosted routing benchmark (Ireland) |
 | [`infra/loadtest/`](infra/loadtest) | k6 and Locust load-test scenarios |
 | [`design_pref/`](design_pref) | UI design references for every rider screen |
-| [`render.yaml`](render.yaml) | Render blueprint for deploying the API |
+| [`docs/DEPLOY_ORACLE.md`](docs/DEPLOY_ORACLE.md) | Production deployment guide for Oracle Cloud |
 
 ## 🚀 Getting started
 
@@ -159,7 +159,7 @@ Every push and pull request runs [CI](.github/workflows/ci.yml):
 | API | Python, FastAPI, Pydantic, Prisma (prisma-client-py), PostgreSQL |
 | Auth | JWT access tokens + rotating refresh tokens, bcrypt |
 | Payments | App Store Server API, Google Play Developer API, RevenueCat |
-| Ops | Render, Neon, Redis (optional), Sentry, GitHub Actions, EAS Build & Update |
+| Ops | Oracle Cloud, Neon, Redis (optional), Sentry, GitHub Actions, EAS Build & Update |
 
 ## 👤 Author
 

@@ -31,6 +31,18 @@ export type Payment = { id: string; userId: string; riderName: string | null; pl
 
 export type AuditLogRow = { id: string; createdAt: string; actorEmail: string | null; action: string; targetType: string | null; targetId: string | null; status: 'success' | 'failure'; ip: string | null };
 
+export type ClientErrorRow = {
+  id: string; fingerprint: string; source: 'rider_app' | 'admin_web';
+  kind: 'render_crash' | 'unhandled_error' | 'api_error' | 'manual';
+  message: string; stackTop: string | null; screen: string | null;
+  appVersion: string | null; platform: string | null; osVersion: string | null; updateId: string | null;
+  riderId: string | null; riderName: string | null; count: number;
+  firstSeenAt: string; lastSeenAt: string; status: 'open' | 'resolved' | 'ignored';
+  resolvedAt: string | null; resolvedBy: string | null; seenAt: string | null; seenBy: string | null;
+};
+
+export type IssueSummary = { open: number; newSinceLastSeen: number; last24h: number };
+
 export type Settings = {
   currencies: Currency[]; defaultCurrency: Currency; trialDays: number;
   route: { defaultPreference: string; avgSpeedKmh: number; stopServiceMinutes: number };
