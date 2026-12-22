@@ -12,6 +12,7 @@ import { queryClient } from '../lib/query';
 import { AppTextInput } from '../components/AppTextInput';
 import { fetchRoute } from '../lib/v2api';
 import { getRouteOrigin } from '../lib/location';
+import { RouteOriginPicker } from '../lib/serviceArea';
 import { dayLabel, formatMinutes, stopCardText } from '../lib/format';
 import { STATUS as STOP_STATUS } from './DeliveryDetail';
 import { forgetRouteName } from '../lib/routeNames';
@@ -45,6 +46,7 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
   const [currentId, setCurrentId] = useState(routeId);
   const [route, setRoute] = useState<Route | null>(null);
   const [reordering, setReordering] = useState(false);
+  const [choosingOrigin, setChoosingOrigin] = useState(false);
   const existing = !!routeId;
   const { units } = usePrefs();
   const [renaming, setRenaming] = useState(false);
@@ -87,7 +89,7 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
     setReordering(true);
     setError('');
     try {
-      const origin = await getRouteOrigin();
+      const origin = route.origin ?? await getRouteOrigin();
       const open = route.stops.filter((stop) => stop.delivery.status === 'pending').map((stop) => stop.delivery.id);
       const built = await post<Route>('/routes/build', { name: route.name, date: route.serviceDate, preference: key, deliveryIds: open, ...(origin ? { origin } : {}) });
       showRoute(built.data);
@@ -105,10 +107,25 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
     setReordering(true);
     setError('');
     try {
-      const origin = await getRouteOrigin();
+      const origin = route.origin ?? await getRouteOrigin();
       showRoute((await post<Route>(`/routes/${route.id}/optimize`, origin ? { origin } : {})).data);
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : 'Could not optimise the route');
+    } finally {
+      setReordering(false);
+    }
+  };
+
+  // Change the selected route in place, never rebuild it or modify other routes or account settings.
+  const updateOrigin = async (origin: NonNullable<Route['origin']>) => {
+    if (!route || reordering) return;
+    setReordering(true);
+    setError('');
+    try {
+      const { data } = await post<Route>(`/routes/${route.id}/optimize`, { origin });
+      showRoute(data);
+      refreshLists();
+      setChoosingOrigin(false);
     } finally {
       setReordering(false);
     }
@@ -276,6 +293,16 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
           </View>
         )}
 
+        {route && !finished ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Update start location" disabled={reordering}
+            onPress={() => setChoosingOrigin(true)} style={[s.actions, { justifyContent: 'space-between', alignItems: 'center' }]}>
+            <View style={[s.action, { flex: 1 }]}>
+              <Ionicons name="location-outline" size={21} color={c.link} />
+              <Text style={s.link}>Update start location</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={c.link} />
+          </Pressable>
+        ) : null}
         {!finished ? (
           <View style={s.actions}>
             <Pressable accessibilityRole="button" onPress={() => { setNewName(routeName === 'Route' ? '' : routeName); setRenaming(true); }} hitSlop={8} style={s.action}>
@@ -315,6 +342,8 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
             onPress={() => void plan()} loading={planning} disabled={!stops.length} />
         )}
       </View>
+
+      {choosingOrigin && route ? <RouteOriginPicker origin={route.origin} onClose={() => setChoosingOrigin(false)} onConfirm={updateOrigin} /> : null}
 
       <Modal visible={renaming} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setRenaming(false)}>
         <Pressable accessible={false} style={s.backdrop} onPress={() => setRenaming(false)}>
