@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="rider-app/assets/brand/routify-logo.png" width="96" alt="Routify logo" />
+  <img src="rider-app/assets/icon.png" width="120" alt="Routify app icon — location pin and parcel" />
 </p>
 
 <h1 align="center">Routify</h1>
@@ -26,7 +26,7 @@
 </p>
 
 > [!NOTE]
-> Routify is under active development. Branding, naming and visuals are still being finalised with the client and may change.
+> Routify is under active development.
 
 ---
 
@@ -48,7 +48,7 @@
 - 🧭 **Optimised routes** — best stop order for hundreds of stops, with map preview and live navigation
 - ✅ **Proof of delivery** — photo capture, delivered / failed outcomes with reasons, duplicate-stop detection
 - 📶 **Works offline** — actions queue in a local SQLite outbox and sync automatically when the signal comes back
-- 📄 **Daily PDF reports** and full route history
+- 📄 **Daily, weekly and monthly PDF reports** and full route history
 - 💳 **Subscriptions** — in-app plans through the App Store and Google Play (RevenueCat)
 - 🔄 **Over-the-air updates** with EAS Update
 
@@ -92,7 +92,7 @@ flowchart LR
 
 ## 🚀 Getting started
 
-**Prerequisites:** Python 3.13, Node.js 24, and a PostgreSQL database (a hosted [Neon](https://neon.tech) database works, no Docker needed).
+**Prerequisites:** Python 3.13, Node.js 24, and a PostgreSQL database (self-hosted or managed).
 
 <details open>
 <summary><b>Backend</b> — <code>backend-py/</code></summary>
@@ -159,7 +159,7 @@ Every push and pull request runs [CI](.github/workflows/ci.yml):
 | API | Python, FastAPI, Pydantic, Prisma (prisma-client-py), PostgreSQL |
 | Auth | JWT access tokens + rotating refresh tokens, bcrypt |
 | Payments | App Store Server API, Google Play Developer API, RevenueCat |
-| Ops | Oracle Cloud, Neon, Redis (optional), Sentry, GitHub Actions, EAS Build & Update |
+| Ops | Oracle Cloud, PostgreSQL, S3-compatible object storage, Redis (optional), Sentry, GitHub Actions, EAS Build & Update |
 
 ## 👤 Author
 

@@ -98,6 +98,20 @@ async def test_proof_photos_and_reports_live_in_the_bucket(client, bucket):
     assert len(pdfs) == 1 and bucket.objects[pdfs[0]].startswith(b"%PDF-")
     assert f"GET {keys[0]}" in bucket.requests
 
+    # PDFs stay on the signed API URL; the download never redirects to the storage provider.
+    urls = report.json()["data"]
+    downloaded = await client.get(urls["downloadUrl"], follow_redirects=False)
+    assert downloaded.status_code == 200 and downloaded.content == bucket.objects[pdfs[0]]
+    assert downloaded.headers["content-type"] == "application/pdf"
+    assert downloaded.headers["content-disposition"] == f'attachment; filename="Routify-Daily-{built["serviceDate"]}.pdf"'
+    assert "location" not in downloaded.headers
+    viewed = await client.get(urls["viewUrl"], follow_redirects=False)
+    assert viewed.status_code == 200 and viewed.headers["content-disposition"].startswith("inline;")
+    # Altering the filename invalidates the otherwise valid signed URL.
+    tampered = urls["downloadUrl"].replace("Routify-Daily-", "Routify-Other-")
+    assert (await client.get(tampered, follow_redirects=False)).status_code == 404
+
+
     # Replacing the photo deletes the old object.
     await client.post(f"/api/v2/uploads/proof?stopId={stop}", headers={**auth, "Idempotency-Key": str(uuid.uuid4())},
                       files={"photo": ("q.jpg", JPEG + b"\x01", "image/jpeg")})

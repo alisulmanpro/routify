@@ -95,9 +95,13 @@ async def remove(key: str | None) -> None:
 
 
 async def file_response(key: str, disposition: str, name: str, headers: dict[str, str]) -> Response:
-    """The answer to a checked, signed /files link: the file itself (local), or a short-lived link to it in the bucket."""
+    """Serve signed reports from the API origin; redirect other bucket files to their short-lived links."""
     content_type = content_type_for(check_key(key))
     if uses_s3():
+        # Keep report downloads on the Routify API host and preserve their branded filename.
+        # The object is still private in the configured S3-compatible bucket; no local file is written.
+        if key.startswith("reports/"):
+            return Response(await read(key), media_type=content_type, headers=headers)
         url = s3.presigned_get(key, PRESIGNED_SECONDS, content_type=content_type, disposition=f'{disposition}; filename="{name}"')
         return RedirectResponse(url, status_code=307, headers={k: v for k, v in headers.items() if k != "Content-Disposition"})
     full = resolve_key(key)
