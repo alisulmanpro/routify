@@ -8,8 +8,10 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import re
 import secrets
 import time
+from urllib.parse import urlencode
 
 import bcrypt
 import jwt
@@ -78,25 +80,42 @@ def hash_token(token: str) -> str:
 
 # ---- Signed file URLs ----
 
-def _mac(key: str, exp: str | int, disposition: str) -> str:
-    return b64url(hmac.new(env.FILE_SIGNING_SECRET.encode(), f"{key}.{exp}.{disposition}".encode(), hashlib.sha256).digest())
+# Optional report filenames contain only ASCII letters, numbers, hyphens and underscores.
+# They are signed alongside the object key; old links without a filename remain valid.
+_REPORT_FILENAME = re.compile(r"Routify-[A-Za-z0-9_-]{1,100}\.pdf")
 
 
-def sign_file_url(key: str | None, *, download: bool = False, ttl: int | None = None) -> str | None:
+def _valid_filename(key: str, filename: str | None) -> bool:
+    return filename is None or (key.startswith("reports/") and bool(_REPORT_FILENAME.fullmatch(filename)))
+
+
+def _mac(key: str, exp: str | int, disposition: str, filename: str | None = None) -> str:
+    message = f"{key}.{exp}.{disposition}"
+    if filename is not None:
+        message += f".{filename}"
+    return b64url(hmac.new(env.FILE_SIGNING_SECRET.encode(), message.encode(), hashlib.sha256).digest())
+
+
+def sign_file_url(key: str | None, *, download: bool = False, ttl: int | None = None, filename: str | None = None) -> str | None:
     """Returns an API-relative URL; clients resolve it against their API origin."""
     if not key:
         return None
+    if not _valid_filename(key, filename):
+        raise ValueError("Invalid report filename")
     exp = int(time.time()) + (ttl or env.SIGNED_URL_TTL_SECONDS)
     disposition = "attachment" if download else "inline"
-    return f"/api/v1/files/{key}?exp={exp}&d={disposition}&sig={_mac(key, exp, disposition)}"
+    query = {"exp": str(exp), "d": disposition, "sig": _mac(key, exp, disposition, filename)}
+    if filename is not None:
+        query["filename"] = filename
+    return f"/api/v1/files/{key}?{urlencode(query)}"
 
 
-def verify_file_signature(key: str, exp: str | None, disposition: str | None, sig: str | None) -> bool:
-    if not key or not exp or not sig or disposition not in ("inline", "attachment"):
+def verify_file_signature(key: str, exp: str | None, disposition: str | None, sig: str | None, filename: str | None = None) -> bool:
+    if not key or not exp or not sig or disposition not in ("inline", "attachment") or not _valid_filename(key, filename):
         return False
     try:
-        if float(exp) < int(time.time()):
+        if int(exp) < int(time.time()):
             return False
     except ValueError:
         return False
-    return hmac.compare_digest(_mac(key, exp, disposition).encode(), str(sig).encode())
+    return hmac.compare_digest(_mac(key, exp, disposition, filename).encode(), str(sig).encode())

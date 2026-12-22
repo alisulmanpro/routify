@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect } from '../lib/useFocusEffect';
 import { get, post, fileUrl, ApiRequestError } from '../lib/api';
-import type { HistoryDay, ReportRow, Route } from '../lib/types';
+import type { HistoryDay, ReportRow, RouteListItem } from '../lib/types';
 import { dayKey, fromDayKey, shortDate, toDayKey, todayKey } from '../lib/format';
 import { Screen } from '../components/Kit';
 import { LightButton, LightError } from '../components/LightKit';
@@ -32,7 +32,7 @@ export default function Reports() {
   const { units } = usePrefs();
   const [period, setPeriod] = useState<Period>('week');
   const [days, setDays] = useState<HistoryDay[] | null>(null);
-  const [routes, setRoutes] = useState<Route[]>([]);
+  const [routes, setRoutes] = useState<RouteListItem[]>([]);
   const [reports, setReports] = useState<ReportRow[]>([]);
   const [reportDate, setReportDate] = useState(todayKey());
   const [error, setError] = useState('');
@@ -42,13 +42,16 @@ export default function Reports() {
 
   const load = useCallback(async () => {
     try {
+      const monthStart = periodStart('month');
+      const weekStart = periodStart('week');
+      const from = monthStart < weekStart ? monthStart : weekStart;
       const [history, done, rows] = await Promise.all([
         get<HistoryDay[]>('/rider/history'),
-        get<Route[]>('/routes'),
+        get<RouteListItem[]>('/routes/by-date', { from, to: todayKey() }),
         get<ReportRow[]>('/reports'),
       ]);
       setDays(history.data);
-      setRoutes(done.data);
+      setRoutes(done.data.filter((r) => r.status === 'completed'));
       setReports(rows.data);
       setError('');
     } catch (err) {
@@ -99,15 +102,14 @@ export default function Reports() {
     catch (err) { setError(err instanceof ApiRequestError ? err.message : 'Could not generate a report for this date.'); }
     finally { setBusy(false); }
   };
-  // Export PDF: the whole week (Monday to Sunday) or month as one branded PDF. The server says when there is nothing to export.
+  // Export the same week-to-date or month-to-date shown in the analytics above.
   const exportPeriod = async () => {
     const start = periodStart(period);
-    const first = fromDayKey(start);
-    const last = period === 'month' ? new Date(first.getFullYear(), first.getMonth() + 1, 0) : new Date(first.getFullYear(), first.getMonth(), first.getDate() + 6);
+    const end = todayKey();
     setExporting(true);
     setError('');
     try {
-      const res = await post<{ downloadUrl: string }>('/reports/range', { start, end: toDayKey(last) });
+      const res = await post<{ downloadUrl: string }>('/reports/range', { start, end, period });
       await Linking.openURL(fileUrl(res.data.downloadUrl));
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : `Could not export this ${period}'s report. Check your connection and try again.`);
@@ -162,7 +164,7 @@ export default function Reports() {
               {stats.bars.map((b) => <Text key={b.key} style={s.barLabel} numberOfLines={1}>{b.label}</Text>)}
             </View>
 
-            <LightButton title={`Export ${period} PDF`} variant="outline" icon={<Ionicons name="download-outline" size={22} color={c.text} />} onPress={() => void exportPeriod()} loading={exporting} style={{ marginTop: 28 }} />
+            <LightButton title={period === 'week' ? 'Export weekly PDF' : 'Export monthly PDF'} variant="outline" icon={<Ionicons name="download-outline" size={22} color={c.text} />} onPress={() => void exportPeriod()} loading={exporting} style={{ marginTop: 28 }} />
 
             {/* Not in the design: the daily PDF reports, as before. */}
             <View style={s.dailyHead}>

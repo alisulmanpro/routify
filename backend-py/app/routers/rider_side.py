@@ -39,8 +39,10 @@ async def get_file(request: Request, kind: str, name: str):
     key = f"{kind}/{name}"
     q = request.query_params
     disposition = q.get("d")
-    if not verify_file_signature(key, q.get("exp"), disposition, q.get("sig")):
+    filename = q.get("filename")
+    if not verify_file_signature(key, q.get("exp"), disposition, q.get("sig"), filename):
         raise not_found("File")
+    name = filename or ("Routify-report.pdf" if kind == "reports" else name)
     return await storage.file_response(key, disposition, name, {
         "Content-Disposition": f'{disposition}; filename="{name}"',
         "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "cross-origin",
@@ -237,13 +239,14 @@ async def generate_report(request: Request):
 class RangeBody(Schema):
     start: DateKey
     end: DateKey
+    period: Literal["week", "month"] | None = None
 
 
 @reports_router.post("/range")
 async def generate_range_report(request: Request):
     actor = await authenticate(request, "rider")
     body = (await validate(request, body=RangeBody))["body"]
-    return respond(await reports.generate_range(actor, body.start, body.end), 201)
+    return respond(await reports.generate_range(actor, body.start, body.end, period=body.period), 201)
 
 
 @reports_router.get("")

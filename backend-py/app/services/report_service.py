@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
@@ -19,10 +20,11 @@ from .subscription_service import assert_can_create_report
 
 
 def serialize_report(r: Any, **extra) -> dict:
+    filename = f"Routify-Daily-{r.date}.pdf"
     return {
         "id": r.id, "date": r.date, "riderId": r.riderId,
         "summary": r.summary, "generatedAt": r.generatedAt, "fileSize": r.fileSize,
-        "downloadUrl": sign_file_url(r.fileKey, download=True), "viewUrl": sign_file_url(r.fileKey), **extra,
+        "downloadUrl": sign_file_url(r.fileKey, download=True, filename=filename), "viewUrl": sign_file_url(r.fileKey, filename=filename), **extra,
     }
 
 
@@ -34,13 +36,13 @@ _INK = "#18181B"
 _MUTED = "#71717A"
 _LINE = "#E4E4E7"
 _SOFT = "#F4F4F5"
+_LOGO = Path(__file__).resolve().parents[1] / "assets" / "routify-icon.png"
 
 
 def _render_pdf(*, rider: Any, title: str, period: str, summary: dict, deliveries: list[Any], photos: dict[str, bytes | None],
                 platform: dict | None = None, compact: bool = False) -> bytes:
     """Branded PDF: Routify header and footer on every page, rider details, a summary and the stops.
     `compact` (week and month reports) lists the stops as a table without proof photos."""
-    from reportlab.lib import colors
     from reportlab.lib.colors import HexColor
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
@@ -53,6 +55,7 @@ def _render_pdf(*, rider: Any, title: str, period: str, summary: dict, deliverie
     support = platform.get("supportEmail") or ""
     rider_name = getattr(rider, "fullName", "") or "Rider"
     width, height = A4
+    logo = ImageReader(str(_LOGO))
 
     ink, muted, line, soft = HexColor(_INK), HexColor(_MUTED), HexColor(_LINE), HexColor(_SOFT)
 
@@ -77,13 +80,9 @@ def _render_pdf(*, rider: Any, title: str, period: str, summary: dict, deliverie
 
         def _chrome(self, total: int):
             self.saveState()
-            # Header: the Routify mark (a rounded square with a pin) and the wordmark.
+            # Use the exact current app icon, not an approximation of the brand.
+            self.drawImage(logo, 31, height - 72, width=45, height=45, mask="auto")
             self.setFillColor(ink)
-            self.roundRect(40, height - 62, 24, 24, 6, fill=1, stroke=0)
-            self.setFillColor(colors.white)
-            self.circle(52, height - 49, 5, fill=1, stroke=0)
-            self.setFillColor(ink)
-            self.circle(52, height - 49, 2, fill=1, stroke=0)
             self.setFont("Helvetica-Bold", 16)
             self.drawString(72, height - 56, "Routify")
             self.setFont("Helvetica", 9)
@@ -145,7 +144,7 @@ def _render_pdf(*, rider: Any, title: str, period: str, summary: dict, deliverie
         for d in deliveries:
             data.append([Paragraph(t(d.serviceDate), cell), Paragraph(t(d.trackingId or "-"), cell), Paragraph(t(d.addressRaw), cell),
                          Paragraph(t(str(d.status).replace("_", " ").title()), cell), Paragraph(t(when_of(d)), cell)])
-        table = Table(data, colWidths=[62, 52, 239, 56, 94], repeatRows=1)
+        table = Table(data, colWidths=[62, 52, 239, 56, 94], repeatRows=1, splitInRow=1)
         table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), soft), ("LINEBELOW", (0, 0), (-1, -1), 0.5, line), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                                    ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
         story.append(table)
@@ -233,13 +232,12 @@ async def _report_job(payload: dict) -> dict:
 
 
 async def _render_and_save(actor: dict, date: str, deliveries: list) -> Any:
-    rider, route, settings = await asyncio.gather(
+    rider, routes, settings = await asyncio.gather(
         db.user.find_unique(where={"id": actor["id"]}),
-        db.route.find_first(where={"riderId": actor["id"], "serviceDate": date, "status": {"in": ["completed", "active"]}},
-                            order=[{"createdAt": "desc"}, {"id": "desc"}]),
+        db.route.find_many(where={"riderId": actor["id"], "serviceDate": date, "status": {"in": ["completed", "active"]}}),
         get_settings(),
     )
-    summary = summarize(deliveries, route)
+    summary = _summarize_routes(deliveries, routes)
 
     photos: dict[str, bytes | None] = {}
     if settings["reports"]["includePhotos"]:
@@ -286,7 +284,14 @@ async def list_mine(actor: dict, limit: int = 60) -> list[dict]:
     return [serialize_report(r) for r in reports]
 
 
-async def generate_range(actor: dict, start: str, end: str) -> dict:
+def _summarize_routes(deliveries: list, routes: list) -> dict:
+    summary = summarize(deliveries)
+    summary["distanceKm"] = round(sum(r.distanceKm or 0 for r in routes), 2)
+    summary["routeMinutes"] = sum(summarize([], r)["routeMinutes"] or 0 for r in routes) or None
+    return summary
+
+
+async def generate_range(actor: dict, start: str, end: str, *, period: str | None = None) -> dict:
     """A PDF for a week or a month (any span up to 93 days): the rider's stops from `start` to `end`, as a compact table.
     Nothing is stored in the reports list; the file is returned as a signed link."""
     import datetime as _dt
@@ -300,20 +305,22 @@ async def generate_range(actor: dict, start: str, end: str) -> dict:
         raise unprocessable("Choose a period of up to 3 months", "INVALID_PERIOD")
     deliveries = sorted(await db.delivery.find_many(where={"riderId": actor["id"], "serviceDate": {"gte": start, "lte": end}}),
                         key=lambda d: (d.serviceDate, *_by_route_order(d)))
-    label = f"{a.strftime('%a %d %b')} - {b.strftime('%a %d %b %Y')}"
+    label = f"{_pretty_day(start)} - {_pretty_day(end)}"
     if not deliveries:
         raise unprocessable(f"You have no deliveries between {label}, so there is nothing to export.", "NO_DELIVERIES")
     rider, routes, settings = await asyncio.gather(
         db.user.find_unique(where={"id": actor["id"]}),
-        db.route.find_many(where={"riderId": actor["id"], "serviceDate": {"gte": start, "lte": end}, "status": {"in": ["completed", "active"]}}),
+        db.route.find_many(where={"riderId": actor["id"], "serviceDate": {"gte": start, "lte": end}, "status": "completed"}),
         get_settings(),
     )
-    summary = summarize(deliveries)
-    summary["distanceKm"] = round(sum(r.distanceKm or 0 for r in routes), 1)
-    summary["routeMinutes"] = sum(max(1, round((r.completedAt - r.startedAt).total_seconds() / 60)) for r in routes if r.startedAt and r.completedAt) or None
-    kind = "Weekly" if (b - a).days <= 7 else "Monthly" if (b - a).days <= 31 else "Period"
+    summary = _summarize_routes(deliveries, routes)
+    # The user can export a month-to-date even during its first week.
+    kind = {"week": "Weekly", "month": "Monthly"}.get(period or "") or (
+        "Weekly" if (b - a).days <= 6 else "Monthly" if (b - a).days <= 30 else "Period"
+    )
     pdf = await asyncio.to_thread(_render_pdf, rider=rider, title=f"{kind} delivery report", period=label, summary=summary,
                                   deliveries=deliveries, photos={}, platform=settings.get("platform"), compact=True)
     file_key = await storage.save(pdf, "reports", "pdf")
+    filename = f"Routify-{kind}-{start}-to-{end}.pdf"
     return {"from": start, "to": end, "summary": summary, "fileSize": len(pdf), "generatedAt": now(),
-            "downloadUrl": sign_file_url(file_key, download=True), "viewUrl": sign_file_url(file_key)}
+            "downloadUrl": sign_file_url(file_key, download=True, filename=filename), "viewUrl": sign_file_url(file_key, filename=filename)}
