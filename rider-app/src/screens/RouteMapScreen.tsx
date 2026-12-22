@@ -152,12 +152,13 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
 
   const load = routeQuery.refetch;
 
-  const start = anchor || route?.origin || null;
+  const start = route?.status === 'planned' ? route.origin || anchor : anchor || route?.origin || null;
 
   // Re-orders the open stops nearest-next (by road distance) from where the rider is.
   const optimize = useCallback(async (current: Route) => {
     try {
-      setRoute((await post<Route>(`/routes/${current.id}/optimize`, anchor ? { origin: anchor } : {})).data);
+      const origin = current.status === 'planned' ? current.origin || anchor : anchor;
+      setRoute((await post<Route>(`/routes/${current.id}/optimize`, origin ? { origin } : {})).data);
       setError('');
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : 'Could not optimise the route');
@@ -184,7 +185,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
 
   // The road line and each stop's road distance come from our API (our own OSRM, one line per route version, P6b.4):
   // the app never calls an OSRM server itself. Without a road router the API answers no line: dashed straight lines stay.
-  const routeKey = route ? `${route.id}|${ordered.map((p) => p.stop.delivery.id).join(',')}` : '';
+  const routeKey = route ? `${route.id}|${route.origin?.latitude},${route.origin?.longitude}|${ordered.map((p) => p.stop.delivery.id).join(',')}` : '';
   useEffect(() => {
     if (!route || !ordered.length) return;
     const request = ++routeRequest.current;
@@ -213,11 +214,13 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
   const legs: Leg[] = ordered.map((p, i) => roadNow?.legs[i]
     ?? (p.stop.legDistanceKm > 0 ? { km: p.stop.legDistanceKm, min: p.stop.legDurationMin, road: route?.optimization === 'road' } : { km: kmBetween(i === 0 ? start ?? p.at : ordered[i - 1].at, p.at), min: 0, road: false }));
 
+  const plannedOrigin = route?.status === 'planned' ? route.origin : null;
   const mapStops = useMemo<MapStop[]>(() => [
+    ...(plannedOrigin ? [{ ...plannedOrigin, id: 'route-origin', label: 'S', title: 'Start location', kind: 'upcoming' as const }] : []),
     ...ordered.map((p, i) => ({ ...p.at, id: p.stop.delivery.id, label: String(i + 1), title: `${i + 1}. ${stopName(p.stop)}`, kind: (i === 0 ? 'next' : i === ordered.length - 1 ? 'last' : 'upcoming') as MapStop['kind'] })),
     ...finished.flatMap((stop) => { const at = coordsOf(stop); return at ? [{ ...at, id: stop.delivery.id, label: '', title: stopName(stop), kind: (stop.delivery.status === 'delivered' ? 'done' : 'failed') as MapStop['kind'] }] : []; }),
-  ], [ordered, finished]);
-  const orderLine = useMemo(() => ordered.map((p) => p.at), [ordered]);
+  ], [ordered, finished, plannedOrigin]);
+  const orderLine = useMemo(() => [...(plannedOrigin ? [plannedOrigin] : []), ...ordered.map((p) => p.at)], [ordered, plannedOrigin]);
 
   // Pins still dropping in; null once every pin is on the map.
   const revealing = revealed != null && mapStops.length <= REVEAL_MAX_STOPS && revealed < mapStops.length ? revealed : null;
@@ -348,7 +351,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={c.ink} colors={[c.ink]} />}
         renderItem={({ item: row }) => (
           <View style={s.sheetRow}>
-            {row.type === 'start' ? <Step kind="start" title={position ? 'Your location' : 'Start point'} subtitle={position ? 'Live GPS' : 'Where the route was planned from'} isFirst />
+            {row.type === 'start' ? <Step kind="start" title={!planned && position ? 'Your location' : 'Start point'} subtitle={!planned && position ? 'Live GPS' : 'Where the route was planned from'} isFirst />
               : row.type === 'finish' ? <Step kind="finish" title="Route complete" subtitle={`${row.left} stop${row.left === 1 ? '' : 's'} to go`} done={row.left === 0} isLast />
                 : row.type === 'section' ? <Text style={s.section}>Completed</Text>
                   : <StopRow row={row} selected={!!row.selected || selectedId === row.key} onSelect={select} onPin={startPin} onOpen={openStop} onNavigate={navigateTo} />}
@@ -360,7 +363,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
       <View style={{ height: mapHeight }} onTouchStart={() => setOnMap(true)} onTouchEnd={() => setOnMap(false)} onTouchCancel={() => setOnMap(false)}>
         {mapStops.length || position || pinFor ? (
           <GoogleRouteMap
-            light stops={mapStops} maxStops={MAP_PINS} position={position} path={roadNow?.path ?? []} order={orderLine} focus={focus} style={{ height: '100%' }}
+            light stops={mapStops} maxStops={MAP_PINS} position={plannedOrigin ? null : position} path={roadNow?.path ?? []} order={orderLine} focus={focus} style={{ height: '100%' }}
             pinning={!!pinFor} onCenterChange={setPinAt} reveal={revealing ?? undefined}
           />
         ) : (
