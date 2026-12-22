@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eircodesInText, findEircodes, normalizeEircode } from '../src/lib/scan/eircode';
+import { eircodesInText, findEircodes, normalizeEircode, stripEircodes } from '../src/lib/scan/eircode';
 
 test('spaced, unspaced and lower-case codes, alone or inside a line', () => {
   assert.deepEqual(findEircodes('R93 Y201'), ['R93 Y201']);
@@ -54,4 +54,16 @@ test('normalises any spelling to "XXX XXXX"', () => {
   assert.equal(normalizeEircode('r93y201'), 'R93 Y201');
   assert.equal(normalizeEircode('R93-Y201'), 'R93 Y201');
   assert.equal(normalizeEircode('B12 3456'), null);
+});
+
+test('stripEircodes: the address stays, the Eircode and its caption go', () => {
+  assert.equal(stripEircodes('26 Main St, Dublin 22, D22 X123'), '26 Main St, Dublin 22');
+  assert.equal(stripEircodes('26 Main St Dublin 22 Eircode: D22X123'), '26 Main St Dublin 22');
+  assert.equal(stripEircodes('D22 X123 26 Main St'), '26 Main St');
+  assert.equal(stripEircodes('26 Main St, Dublin 22'), '26 Main St, Dublin 22');
+});
+
+test('stripEircodes: a line that is only an Eircode comes back empty', () => {
+  assert.equal(stripEircodes('D22 X123'), '');
+  assert.equal(stripEircodes('Eircode D22X123'), '');
 });

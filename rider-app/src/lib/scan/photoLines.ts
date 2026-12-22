@@ -1,7 +1,7 @@
 // Lines of text found in a photo, for the address scanner: the rider taps the lines that make up one address.
 // Plain data only (no React Native), so it is tested on its own.
 
-import { eircodesInText, findEircodes } from './eircode';
+import { eircodesInText, findEircodes, stripEircodes } from './eircode';
 import { cleanAddressText } from './address';
 
 /** A box in the photo's own pixels (top-left corner, size). */
@@ -30,6 +30,19 @@ function byReadingOrder<T extends { box: Box }>(lines: T[]): T[] {
     const sameRow = Math.abs(mid(a.box) - mid(b.box)) < Math.min(a.box.height, b.box.height) / 2;
     return sameRow ? a.box.left - b.box.left : mid(a.box) - mid(b.box);
   });
+}
+
+/**
+ * A sheet of addresses (a manifest, a printout, a screen), one address per line: every line that is an address, in
+ * reading order, with its Eircode left out ("26 Main St, Dublin 22, D22 X123" → "26 Main St, Dublin 22"). A line that was only an Eircode, or has
+ * nothing left worth looking up, is dropped. The text is cleaned like a picked address (spacing, "Cl" slips).
+ */
+export function photoAddressLines(result: Recognized): PhotoLine[] {
+  const rows = photoLines(result)
+    .map((line) => ({ text: cleanAddressText(stripEircodes(line.text)), box: line.box }))
+    // At least 4 letters or digits and one letter: "22" or "D8" alone are not an address.
+    .filter((row) => (row.text.match(/[\p{L}\p{N}]/gu) ?? []).length >= 4 && /\p{L}/u.test(row.text));
+  return rows.map((row, i) => ({ id: String(i), ...row }));
 }
 
 export type PickedAddress =

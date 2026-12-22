@@ -477,7 +477,9 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
       <BarcodeSheet visible={sheet === 'barcode'} onClose={() => setSheet(null)} onResult={(value) => { setSheet(null); setParcel(value); }} />
       <PinSheet visible={sheet === 'pin'} position={origin} center={picked || area} onClose={() => setSheet(null)} onPick={onPin} />
       {/* Stops come in while the import runs; the sheet stays open until the rider has dealt with the rows it could not add. */}
+      {/* Eircodes and addresses both go to Import, which checks each row on the map (an address or an Eircode alike). */}
       <EircodeSheetScan visible={sheet === 'sheet'} onEircodes={(codes) => { setSheetCodes(codes); setSheet('import'); }}
+        onAddresses={(addresses) => { setSheetCodes(addresses); setSheet('import'); }}
         onTypeInstead={typeInstead} onClose={() => setSheet(null)} />
       <ImportSheet visible={sheet === 'import'} date={date} stops={stops} near={origin || area} eircodes={sheetCodes} onClose={() => { setSheet(null); setSheetCodes(null); }}
         onImported={(created) => setStops((list) => [...list, ...created])} />
