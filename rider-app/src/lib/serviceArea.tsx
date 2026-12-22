@@ -69,6 +69,9 @@ export function ServiceAreaProvider({ children }: { children: ReactNode }) {
   const [saving, setSaving] = useState(false);
   // "Other area": the rider picks the area themselves (design_pref "Choose delivery area").
   const [choosing, setChoosing] = useState(false);
+  // True when the picker was opened from Account > Delivery area (not from the "You're in ..." prompt): the saved area
+  // is then the starting choice, and closing the picker closes the sheet instead of falling back to that prompt.
+  const [fromAccount, setFromAccount] = useState(false);
   const running = useRef(false);
   // A Modal sits outside the screen's keyboard handling, so the keyboard used to cover the sheet while the rider searched.
   const keyboardHeight = useKeyboardHeight(!!prompt);
@@ -126,6 +129,7 @@ export function ServiceAreaProvider({ children }: { children: ReactNode }) {
       await refreshProfile();
       await markChecked();
       setChoosing(false);
+      setFromAccount(false);
       setPrompt(null);
     } catch (err) {
       Alert.alert('Could not switch area', err instanceof ApiRequestError ? err.message : 'Check your connection and try again.');
@@ -138,7 +142,16 @@ export function ServiceAreaProvider({ children }: { children: ReactNode }) {
   const decline = async () => {
     await markChecked();
     setChoosing(false);
+    setFromAccount(false);
     setPrompt(null);
+  };
+
+  // Backdrop tap / Android back. A picker opened from Account just closes; one opened from the "You're in ..." prompt
+  // goes back to that prompt, as before.
+  const dismiss = () => {
+    if (!choosing) { void decline(); return; }
+    if (fromAccount) { setChoosing(false); setFromAccount(false); setPrompt(null); return; }
+    setChoosing(false);
   };
 
   // Account > Delivery area: the same location sheet as at first launch, opened on "Choose delivery area" (it asks for
@@ -151,6 +164,7 @@ export function ServiceAreaProvider({ children }: { children: ReactNode }) {
       if (point) {
         const { data: detected } = await get<Detected>('/rider/service-area/detect', point);
         setPrompt({ detected, point });
+        setFromAccount(true);
         setChoosing(true);
         return;
       }
@@ -158,6 +172,7 @@ export function ServiceAreaProvider({ children }: { children: ReactNode }) {
     const saved = rider.serviceArea;
     if (saved) {
       setPrompt({ detected: { ...saved }, point: { latitude: saved.latitude, longitude: saved.longitude } });
+      setFromAccount(true);
       setChoosing(true);
     } else {
       Alert.alert('Location is off', 'Allow location access in your phone settings to detect your city, then try again.');
@@ -171,9 +186,9 @@ export function ServiceAreaProvider({ children }: { children: ReactNode }) {
     <ServiceAreaContext.Provider value={value}>
       {children}
       {/* design_pref "Location sheet · B Map-led", then "Choose delivery area" for Other area */}
-      <Modal visible={!!prompt} transparent animationType="fade" onRequestClose={() => (choosing ? setChoosing(false) : void decline())} statusBarTranslucent>
+      <Modal visible={!!prompt} transparent animationType="fade" onRequestClose={dismiss} statusBarTranslucent>
         <View style={[s.backdrop, { paddingBottom: keyboardHeight }]}>
-          <Pressable accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={() => (choosing ? setChoosing(false) : void decline())} accessibilityLabel="Close" />
+          <Pressable accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={dismiss} accessibilityLabel="Close" />
           {prompt && !choosing ? (
             <View style={s.sheet}>
               <View style={s.grabber} />
@@ -197,7 +212,7 @@ export function ServiceAreaProvider({ children }: { children: ReactNode }) {
             </View>
           ) : null}
           {prompt && choosing ? (
-            <AreaPicker detected={prompt.detected} point={prompt.point} current={current ?? null} saving={saving} onConfirm={(point) => void saveArea(point)} />
+            <AreaPicker detected={prompt.detected} point={prompt.point} current={current ?? null} startOnSaved={fromAccount} saving={saving} onConfirm={(point) => void saveArea(point)} />
           ) : null}
         </View>
       </Modal>
@@ -211,13 +226,19 @@ type Choice = { key: string; point: Point };
  * Choose delivery area: the detected location, the area saved now, or a town, county or Eircode found by search
  * (the same address lookup as Add stops). Confirm saves it like "Yes, deliver in …".
  */
-function AreaPicker({ detected, point, current, saving, onConfirm }: {
-  detected: Detected; point: Point; current: ServiceArea | null; saving: boolean; onConfirm: (point: Point) => void;
+function AreaPicker({ detected, point, current, startOnSaved, saving, onConfirm }: {
+  detected: Detected; point: Point; current: ServiceArea | null; startOnSaved: boolean; saving: boolean; onConfirm: (point: Point) => void;
 }) {
+  // The saved area is listed (and can be chosen) only when it is a different town from the detected one.
+  const savedRow = !!current && current.city.toLowerCase() !== detected.city.toLowerCase();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlaceSuggestion[]>([]);
   const [searching, setSearching] = useState(false);
-  const [picked, setPicked] = useState<Choice>({ key: 'here', point });
+  // Opened from Account, "Confirm area" with no change keeps the area the rider already has, instead of silently switching
+  // to wherever the phone is (or the test location). The "You're in ..." prompt still starts on the detected place.
+  const [picked, setPicked] = useState<Choice>(() => (startOnSaved && savedRow && current
+    ? { key: 'saved', point: { latitude: current.latitude, longitude: current.longitude } }
+    : { key: 'here', point }));
   const searchId = useRef(0);
   // One Google billing session per search, ended by the pick (P5.1).
   const placeSession = useRef(newPlaceSession());
@@ -283,7 +304,7 @@ function AreaPicker({ detected, point, current, saving, onConfirm }: {
       <View style={{ marginTop: 8 }}>
         {row('here', 'navigate-outline', 'Use current location', detected.city, point, true)}
         {/* The design lists recent areas; the app keeps none, so the area saved now is shown. MISSING: see missing.md */}
-        {current && current.city.toLowerCase() !== detected.city.toLowerCase()
+        {savedRow && current
           ? row('saved', 'time-outline', current.city, 'Current area', { latitude: current.latitude, longitude: current.longitude })
           : null}
         {shown.map((sug, i) => row(`s${i}`, 'location-outline', sug.label, null, sug))}
