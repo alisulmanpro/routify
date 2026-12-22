@@ -5,7 +5,7 @@ import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput, type Torc
 import { PhotoRecognizer } from 'react-native-vision-camera-ocr-plus';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { containFit, continuesAddress, photoEircodes, photoLines, pickAddress, type Box, type PickedAddress } from '../../lib/scan/photoLines';
+import { containFit, continuesAddress, photoAddressLines, photoEircodes, photoLines, pickAddress, type Box, type PickedAddress } from '../../lib/scan/photoLines';
 import { premiumRadius as r } from '../../lib/theme';
 import { scanPalette as c, SCRIM, SCRIM_DARK, SCRIM_PANEL } from './scanTheme';
 import { PButton } from '../Premium';
@@ -13,6 +13,9 @@ import { PButton } from '../Premium';
 // Photo settings must be constants: a new object makes the camera set its session up again. 1440 × 1920 is sharp
 // enough for small print on a label and still quick to read (a 12 MP photo is several times slower, worst on iPhone).
 const PHOTO_RESOLUTION = { width: 1440, height: 1920 };
+// "speed" skips the camera's slow multi-frame noise cleaning, which is most of the wait after the shutter on an iPhone;
+// the text reader does not need it.
+const PHOTO_PRIORITY = 'speed';
 
 // Torch calls the camera cancels when it stops are harmless (the Eircode scanner ignores them the same way).
 const onCameraError = (err: Error) => { if (__DEV__) console.log('[address scan] camera:', err.message); };
@@ -31,6 +34,8 @@ type Props = {
   | { kind: 'address'; onPicked: (picked: PickedAddress) => void }
   /** A sheet of Eircodes: every code gets a box, the rider taps the ones to add (or Select all). */
   | { kind: 'eircodes'; onEircodes: (codes: string[]) => void }
+  /** A sheet of addresses: every address line gets a box (its Eircode left out), the rider taps the ones to add (or Select all). */
+  | { kind: 'addresses'; onAddresses: (addresses: string[]) => void }
 );
 
 /**
@@ -43,13 +48,15 @@ export default function AddressScan(props: Props) {
   const { kind, onTypeInstead, onClose, modeSwitch } = props;
   const device = useCameraDevice('back');
   const { hasPermission, canRequestPermission, requestPermission } = useCameraPermission();
-  const photoOutput = usePhotoOutput({ targetResolution: PHOTO_RESOLUTION, containerFormat: 'jpeg' });
+  const photoOutput = usePhotoOutput({ targetResolution: PHOTO_RESOLUTION, containerFormat: 'jpeg', qualityPrioritization: PHOTO_PRIORITY });
   const outputs = useMemo(() => [photoOutput], [photoOutput]);
   const [started, setStarted] = useState(false);
   const onStarted = useCallback(() => setStarted(true), []);
   const onStopped = useCallback(() => setStarted(false), []);
   const [torch, setTorch] = useState(false);
   const [reading, setReading] = useState(false);
+  // The picture just taken, shown at once while its text is read behind it (like a chat app showing the photo while it sends).
+  const [preview, setPreview] = useState<string | null>(null);
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [error, setError] = useState('');
@@ -60,22 +67,28 @@ export default function AddressScan(props: Props) {
     setError('');
     try {
       const shot = await photoOutput.capturePhotoToFile({ flashMode: 'off', enableShutterSound: false }, {});
+      // The picture is on screen now, with a "Reading…" note; the camera file only says "rotate me" in its EXIF, which an Image honours.
+      setPreview(`file://${shot.filePath}`);
       // Drawn upright and saved again: the camera file may only say "rotate me" (EXIF), which the text reader on
       // Android ignores; the saved copy's pixels, size and boxes all match what is shown.
       const upright = await (await ImageManipulator.manipulate(`file://${shot.filePath}`).renderAsync()).saveAsync({ compress: 0.9, format: SaveFormat.JPEG });
       const result = await PhotoRecognizer({ uri: upright.uri });
-      const items: Item[] = kind === 'address' ? photoLines(result) : photoEircodes(result).map((code) => ({ id: code.id, text: code.eircode, box: code.box }));
+      const items: Item[] = kind === 'address' ? photoLines(result)
+        : kind === 'addresses' ? photoAddressLines(result)
+          : photoEircodes(result).map((code) => ({ id: code.id, text: code.eircode, box: code.box }));
       setChosen(new Set());
       setPhoto({ uri: upright.uri, width: upright.width, height: upright.height, items });
       if (!items.length) {
         setError(kind === 'address' ? 'No text found. Hold the phone closer and steady, or turn on the torch.'
-          : 'No Eircodes found. Hold the phone closer so the codes are sharp, or turn on the torch.');
+          : kind === 'addresses' ? 'No addresses found. Hold the phone closer so the text is sharp, or turn on the torch.'
+            : 'No Eircodes found. Hold the phone closer so the codes are sharp, or turn on the torch.');
       }
     } catch (err) {
       if (__DEV__) console.warn('[address scan]', err);
       setError('Could not read the photo. Try again.');
     } finally {
       setReading(false);
+      setPreview(null);
     }
   };
 
@@ -95,12 +108,15 @@ export default function AddressScan(props: Props) {
     });
   };
   const picked = photo && kind === 'address' ? pickAddress(photo.items, chosen) : null;
-  // Sheet: the codes picked, in the order they appear on the sheet.
-  const codes = photo && kind === 'eircodes' ? photo.items.filter((item) => chosen.has(item.id)).map((item) => item.text) : [];
+  // Sheet (Eircodes or addresses): what was picked, in the order it appears on the sheet.
+  const sheet = kind !== 'address';
+  const noun = kind === 'addresses' ? 'addresses' : 'Eircodes';
+  const codes = photo && sheet ? photo.items.filter((item) => chosen.has(item.id)).map((item) => item.text) : [];
   const allChosen = !!photo && photo.items.length > 0 && chosen.size === photo.items.length;
   const finish = () => {
     if (props.kind === 'address') { if (picked) props.onPicked(picked); return; }
-    if (codes.length) props.onEircodes(codes);
+    if (!codes.length) return;
+    if (props.kind === 'addresses') props.onAddresses(codes); else props.onEircodes(codes);
   };
   const onLayout = (e: LayoutChangeEvent) => setView({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height });
   const fit = photo && view.width ? containFit(photo, view) : null;
@@ -133,14 +149,16 @@ export default function AddressScan(props: Props) {
             );
           }) : null}
         </View>
+      ) : preview ? (
+        <Image source={{ uri: preview }} style={StyleSheet.absoluteFill} resizeMode="contain" accessibilityLabel="Photo being read" />
       ) : (
         <Camera style={StyleSheet.absoluteFill} device={device} isActive outputs={outputs} torchMode={torchMode}
           onStarted={onStarted} onStopped={onStopped} onError={onCameraError} resizeMode="cover" enableNativeTapToFocusGesture />
       )}
 
       <View style={[s.top, { paddingTop: topInset }]}>
-        <Text style={s.title}>{kind === 'address' ? 'Scan address' : 'Scan Eircode sheet'}</Text>
-        {hasPermission && device?.hasTorch && !photo ? (
+        <Text style={s.title}>{kind === 'address' ? 'Scan address' : kind === 'addresses' ? 'Scan address sheet' : 'Scan Eircode sheet'}</Text>
+        {hasPermission && device?.hasTorch && !photo && !preview ? (
           <Pressable accessibilityRole="button" onPress={() => setTorch((t) => !t)} disabled={!started} hitSlop={8} style={[s.round, !started && { opacity: 0.5 }]} accessibilityLabel={torch ? 'Torch off' : 'Torch on'}>
             <Ionicons name={torch ? 'flash' : 'flash-outline'} size={18} color={'#fff'} />
           </Pressable>
@@ -148,6 +166,15 @@ export default function AddressScan(props: Props) {
         <Pressable accessibilityRole="button" onPress={onClose} hitSlop={10} style={s.round} accessibilityLabel="Close"><Ionicons name="close" size={20} color="#fff" /></Pressable>
       </View>
       {modeSwitch}
+
+      {reading ? (
+        <View pointerEvents="none" style={s.busy}>
+          <View style={s.busyCard}>
+            <ActivityIndicator color="#fff" />
+            <Text style={s.busyText}>{preview ? 'Reading the text…' : 'Taking the photo…'}</Text>
+          </View>
+        </View>
+      ) : null}
 
       <View style={s.bottom}>
         {error ? (
@@ -169,7 +196,7 @@ export default function AddressScan(props: Props) {
               <View style={s.note}>
                 <MaterialCommunityIcons name={codes.length ? 'checkbox-multiple-marked-outline' : 'gesture-tap'} size={18} color="#fff" />
                 <Text style={s.noteText} numberOfLines={3}>
-                  {codes.length ? `${codes.length} of ${photo.items.length} picked: ${codes.join(', ')}` : `${photo.items.length} Eircodes found. Tap the ones to add.`}
+                  {codes.length ? `${codes.length} of ${photo.items.length} picked: ${codes.join(', ')}` : `${photo.items.length} ${noun} found. Tap the ones to add.`}
                 </Text>
                 <Pressable accessibilityRole="button" onPress={() => setChosen(allChosen ? new Set() : new Set(photo.items.map((item) => item.id)))} hitSlop={8}>
                   <Text style={s.link}>{allChosen ? 'Clear' : 'Select all'}</Text>
@@ -179,11 +206,11 @@ export default function AddressScan(props: Props) {
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <PButton mono title="Retake" icon="camera-reverse-outline" variant="secondary" onPress={retake} style={{ flex: 1 }} />
               <PButton mono
-                title={kind === 'eircodes' ? `Add ${codes.length || ''} stop${codes.length === 1 ? '' : 's'}`.replace('  ', ' ') : picked?.kind === 'eircode' ? 'Use Eircode' : 'Use address'}
-                icon="checkmark" disabled={kind === 'eircodes' ? !codes.length : !picked} onPress={finish} style={{ flex: 1 }} />
+                title={sheet ? `Add ${codes.length || ''} stop${codes.length === 1 ? '' : 's'}`.replace('  ', ' ') : picked?.kind === 'eircode' ? 'Use Eircode' : 'Use address'}
+                icon="checkmark" disabled={sheet ? !codes.length : !picked} onPress={finish} style={{ flex: 1 }} />
             </View>
           </>
-        ) : hasPermission && device ? (
+        ) : hasPermission && device && !preview ? (
           <>
             <Text style={s.hint}>{kind === 'address' ? 'Fit the address in view, hold steady, then take the photo.' : 'Fit the whole sheet in view, hold steady, then take the photo.'}</Text>
             <Pressable onPress={() => void take()} disabled={!started || reading} style={({ pressed }) => [s.shutter, (pressed || reading) && { opacity: 0.7 }]}
@@ -212,4 +239,7 @@ const s = StyleSheet.create({
   shutter: { alignSelf: 'center', width: 74, height: 74, borderRadius: 37, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.25)' },
   shutterInner: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#fff' },
   link: { color: '#fff', fontWeight: '800', fontSize: 14, textAlign: 'center' },
+  busy: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },
+  busyCard: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 14, borderRadius: r.medium, backgroundColor: SCRIM_PANEL, borderWidth: 1, borderColor: c.border },
+  busyText: { color: '#fff', fontSize: 15, fontWeight: '800' },
 });

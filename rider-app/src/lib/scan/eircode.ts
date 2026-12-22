@@ -48,18 +48,16 @@ function repair(token: string): { value: string; changes: number } {
   return { value: key + id, changes };
 }
 
-/**
- * Every Eircode in a line of camera text, normalised to "XXX XXXX", in order. Codes split over up to three words
- * ("A9 2EDWE") and common OCR look-alikes ("R93 Y2O1") are found; anything that is not a real routing key is not.
- */
-export function findEircodes(line: string): string[] {
-  const upper = line.toUpperCase().replace(CAPTION, ' ');
-  const words = upper.match(/[A-Z0-9]+/g) ?? [];
-  const out: string[] = [];
+/** One Eircode found in `upper` (already upper-case, captions removed): the normalised code and where it sits in the text. */
+type Hit = { code: string; from: number; to: number };
+
+function locate(upper: string): Hit[] {
+  const words = [...upper.matchAll(/[A-Z0-9]+/g)].map((m) => ({ text: m[0], from: m.index ?? 0, to: (m.index ?? 0) + m[0].length }));
+  const out: Hit[] = [];
   for (let i = 0; i < words.length; i += 1) {
     let joined = '';
     for (let j = i; j < Math.min(words.length, i + 3); j += 1) {
-      joined += words[j];
+      joined += words[j].text;
       if (joined.length > 8) break;
       // "VV" is a common misreading of "W".
       const vv = joined.length === 8 && joined.includes('VV');
@@ -70,12 +68,37 @@ export function findEircodes(line: string): string[] {
       const { value, changes } = repair(compact);
       const m = EIRCODE_ONLY.exec(value);
       if (!m || !KNOWN_KEYS.has(m[1]) || changes + (vv ? 1 : 0) > MAX_REPAIRS) continue;
-      out.push(`${m[1]} ${m[2]}`);
+      out.push({ code: `${m[1]} ${m[2]}`, from: words[i].from, to: words[j].to });
       i = j;
       break;
     }
   }
   return out;
+}
+
+/**
+ * Every Eircode in a line of camera text, normalised to "XXX XXXX", in order. Codes split over up to three words
+ * ("A9 2EDWE") and common OCR look-alikes ("R93 Y2O1") are found; anything that is not a real routing key is not.
+ */
+export function findEircodes(line: string): string[] {
+  return locate(line.toUpperCase().replace(CAPTION, ' ')).map((hit) => hit.code);
+}
+
+/**
+ * The line without its Eircodes (and their "Eircode:" caption), for the Address sheet scan, where the address is
+ * wanted and the code is ignored: "26 Main St, Dublin 22, D22 X123" → "26 Main St, Dublin 22". A line that was only an
+ * Eircode comes back empty.
+ */
+export function stripEircodes(line: string): string {
+  const text = line.replace(new RegExp(CAPTION.source, 'gi'), ' ');
+  const upper = text.toUpperCase();
+  // Upper-casing a few letters changes the length (ß), which would put the spans in the wrong place: leave the text as it is.
+  if (upper.length !== text.length) return text.trim();
+  let out = '';
+  let at = 0;
+  for (const hit of locate(upper)) { out += text.slice(at, hit.from); at = hit.to; }
+  out += text.slice(at);
+  return out.replace(/\s{2,}/g, ' ').replace(/\s+,/g, ',').replace(/^[\s,;:\-]+|[\s,;:\-]+$/g, '');
 }
 
 /** The distinct Eircodes in a block of camera text (one line per row, as the recogniser returns it). */

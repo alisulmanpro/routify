@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { containFit, continuesAddress, photoEircodes, photoLines, pickAddress } from '../src/lib/scan/photoLines';
+import { containFit, continuesAddress, photoAddressLines, photoEircodes, photoLines, pickAddress } from '../src/lib/scan/photoLines';
 
 const line = (lineText: string, cx: number, cy: number, width = 400, height = 40) => ({ lineText, lineFrame: { boundingCenterX: cx, boundingCenterY: cy, width, height } });
 
@@ -82,4 +82,20 @@ test('a line right under the chosen one continues the address, a line one list r
   assert.equal(continuesAddress(lines, new Set(), first), true);
   assert.equal(continuesAddress(lines, new Set([first]), second), true);
   assert.equal(continuesAddress(lines, new Set([first, second]), other), false);
+});
+
+test('address sheet: each address line without its Eircode, Eircode-only and junk lines dropped', () => {
+  const sheet = {
+    blocks: [{ lines: [
+      line('26 shanecastle grove clondalkin dublin 22 D22 X123', 300, 100),
+      line('D22 X124', 300, 200),
+      line('22', 300, 300, 40, 40),
+      line('12 Main 5t, Dublin 8', 300, 400),
+    ] }],
+  };
+  const rows = photoAddressLines(sheet);
+  assert.deepEqual(rows.map((r) => r.text), ['26 shanecastle grove clondalkin dublin 22', '12 Main St, Dublin 8']);
+  assert.deepEqual(rows.map((r) => r.id), ['0', '1']);
+  // The box is still the whole line, so the rider taps where the address is printed.
+  assert.deepEqual(rows[0].box, { left: 100, top: 80, width: 400, height: 40 });
 });
