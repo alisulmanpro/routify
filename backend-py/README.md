@@ -98,8 +98,8 @@ before anything is changed.
 
 ## Forgot password
 
-1. `POST /api/v1/auth/forgot-password` `{email}`: always answers `200 {sent: true}`, so the response never shows whether an
-   account exists. If one does, a 6-digit code is emailed. The code lasts `PASSWORD_RESET_TTL_MINUTES` minutes.
+1. `POST /api/v1/auth/forgot-password` `{email}`: answers `404 EMAIL_NOT_REGISTERED` when there is no account (capped per IP,
+   like taken emails at sign-up), else `200 {sent: true}` and a 6-digit code is emailed (none to a suspended account). The code lasts `PASSWORD_RESET_TTL_MINUTES` minutes.
 2. `POST /api/v1/auth/reset-password/verify` `{email, code}` (optional): checks the code before the app asks for a new password.
 3. `POST /api/v1/auth/reset-password` `{email, code, newPassword, confirmPassword}`: sets the password, signs out every
    session, clears any login lockout and emails a "password changed" notice. The user then signs in as usual.

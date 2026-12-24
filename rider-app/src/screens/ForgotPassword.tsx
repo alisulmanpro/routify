@@ -8,13 +8,13 @@ import type { PublicConfig } from '../lib/types';
 import { Screen } from '../components/Kit';
 import { LightBrand, LightButton, LightError, LightField } from '../components/LightKit';
 import { AUTOFILL } from '../lib/inputs';
-import { CODE_LENGTH, isDeadResetCode, isEmail, onlyCodeDigits, passwordProblem, RESEND_SECONDS } from '../lib/signupFlow';
+import { CODE_LENGTH, isDeadResetCode, isEmail, isUnknownEmail, onlyCodeDigits, passwordProblem, RESEND_SECONDS } from '../lib/signupFlow';
 import { light as c } from '../lib/theme';
 
 type Step = 'email' | 'code' | 'password' | 'done';
 
 /** Email → 6-digit code → new password, then the rider is signed straight in. */
-export default function ForgotPassword({ initialEmail = '', onBack }: { initialEmail?: string; onBack: () => void }) {
+export default function ForgotPassword({ initialEmail = '', onBack, onRegister }: { initialEmail?: string; onBack: () => void; onRegister: () => void }) {
   const { login } = useAuth();
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState(initialEmail);
@@ -25,6 +25,8 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [minLength, setMinLength] = useState(8);
+  // The address the server said has no account: Sign up is offered while it is still in the box.
+  const [unknownEmail, setUnknownEmail] = useState('');
 
   useEffect(() => { get<PublicConfig>('/config').then((res) => setMinLength(res.data.minPasswordLength || 8)).catch(() => {}); }, []);
   useEffect(() => {
@@ -41,7 +43,12 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
 
   const sendCode = () => act(async () => {
     if (!isEmail(email)) { setError('Enter a valid email address.'); return; }
-    await post('/auth/forgot-password', { email: email.trim() });
+    try {
+      await post('/auth/forgot-password', { email: email.trim() });
+    } catch (err) {
+      if (isUnknownEmail(err)) { setUnknownEmail(email.trim()); setStep('email'); }
+      throw err;
+    }
     setCode('');
     setCooldown(RESEND_SECONDS);
     setStep('code');
@@ -76,7 +83,7 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
 
   const titles: Record<Step, [string, string]> = {
     email: ['Forgot your password?', "Enter your account's email and we'll send you a 6-digit code."],
-    code: ['Check your email', `If ${email.trim()} has a Routify account, a ${CODE_LENGTH}-digit code is on its way. It expires in 15 minutes.`],
+    code: ['Check your email', `Enter the ${CODE_LENGTH}-digit code sent to ${email.trim()}. It expires in 15 minutes.`],
     password: ['Choose a new password', 'This signs you out on every other device.'],
     done: ['Password changed', 'Your new password is saved. Sign in with it to continue.'],
   };
@@ -107,6 +114,7 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
               <LightField label="Email" {...AUTOFILL.email} autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail}
                 placeholder="name@example.com" returnKeyType="send" onSubmitEditing={() => { if (email.trim()) void sendCode(); }} />
               <LightButton title="Send code" onPress={sendCode} loading={busy} disabled={!email.trim()} style={{ marginTop: 28 }} />
+              {unknownEmail && unknownEmail === email.trim() ? <LightButton title="Sign up" variant="outline" onPress={onRegister} style={{ marginTop: 12 }} /> : null}
               <Pressable accessibilityRole="button" onPress={haveCode} disabled={busy} style={{ alignItems: 'center', paddingVertical: 16 }}>
                 <Text style={{ color: c.link, fontSize: 14, fontWeight: '600' }}>I already have a code</Text>
               </Pressable>

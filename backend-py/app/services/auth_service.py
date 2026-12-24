@@ -488,8 +488,12 @@ def _invalid_reset_code() -> AppError:
     return AppError(400, "INVALID_RESET_CODE", "This code is invalid or has expired. Request a new one.")
 
 
+async def is_registered(email: str) -> bool:
+    return await db.user.find_unique(where={"email": email.lower()}) is not None
+
+
 def request_password_reset(email: str, ctx: dict) -> None:
-    """Answers at once and does the work in the worker: the response looks and takes the same whether or not the email exists.
+    """Answers at once and does the work in the worker (a suspended account is left out there).
     The job holds only the address; the code is made (and only its HMAC stored) when the job runs."""
     spawn(jobs.enqueue("password_reset_code", {"email": email.lower(), "ip": ctx.get("ip")}), "queue password reset email")
 

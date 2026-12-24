@@ -227,7 +227,7 @@ function Gate() {
   if (loading || (user && onboarded === null)) return <View style={{ flex: 1, backgroundColor: light.background, paddingTop: insets.top }} />;
   if (user && !onboarded) return <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: light.background }}><Onboarding onDone={finishOnboarding} /></View>;
   if (user) return <AuthedApp />;
-  if (screen === 'forgot') return <ForgotPassword initialEmail={resetEmail} onBack={() => setScreen('login')} />;
+  if (screen === 'forgot') return <ForgotPassword initialEmail={resetEmail} onBack={() => setScreen('login')} onRegister={() => setScreen('register')} />;
   return screen === 'login'
     ? <Login onGoRegister={() => setScreen('register')} onForgot={(email) => { setResetEmail(email); setScreen('forgot'); }} />
     : <Register onGoLogin={() => setScreen('login')} />;

@@ -85,12 +85,12 @@ async def test_full_reset_flow_signs_out_everywhere_and_unlocks(client, outbox):
     assert (await reset(client, "reset-me@example.com", code, "another-new-pass2")).json()["error"]["code"] == "INVALID_RESET_CODE"
 
 
-async def test_unknown_email_gets_the_same_answer_and_no_email(client, outbox):
+async def test_unknown_email_is_told_to_sign_up_and_gets_no_email(client, outbox):
     await registered(client, outbox, "known-reset@example.com")
-    known = await forgot(client, "known-reset@example.com")
+    known = await forgot(client, "Known-Reset@example.com")
     unknown = await forgot(client, "nobody-here@example.com")
-    assert known.status_code == unknown.status_code == 200
-    assert known.json() == unknown.json()
+    assert known.status_code == 200 and unknown.status_code == 404
+    assert unknown.json()["error"]["code"] == "EMAIL_NOT_REGISTERED"
     assert [m.to for m in outbox.sent] == ["known-reset@example.com"]
     assert (await reset(client, "nobody-here@example.com", "123456")).json()["error"]["code"] == "INVALID_RESET_CODE"
 
@@ -138,6 +138,7 @@ async def test_codes_are_stored_hashed(client, outbox):
 async def test_reset_requests_are_capped_per_email(client, outbox):
     from app.middleware import reset_email_limiter
 
+    await rider(client, "flood@example.com")
     reset_email_limiter.enforce = True
     try:
         for _ in range(reset_email_limiter.limit):
