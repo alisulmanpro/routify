@@ -1,15 +1,19 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { KeyboardAwareScrollView, RevealingTextInput } from './KeyboardAware';
 import { LightButton, LightError, LightPill, LightProgress } from './LightKit';
-import { postFile, ApiRequestError } from '../lib/api';
+import { errorText, postFile, ApiRequestError } from '../lib/api';
+import { StopNote } from './StopLines';
 import { submitStops } from '../lib/outbox';
 import { checkAddress, checkAddresses } from '../lib/stops';
 import { checkRow, ISSUE_LABEL, lookupText, type Accepted, type AddressCheck, type ImportIssue } from '../lib/importCheck';
+import { readPhotoStops } from '../lib/scan/photoFile';
+import type { PhotoStop } from '../lib/scan/photoStops';
 import type { NewStop } from '../lib/v2api';
 import type { Delivery, ImportDraft } from '../lib/types';
 import { light as c, lightRadius as lr } from '../lib/theme';
@@ -18,18 +22,20 @@ type Point = { latitude: number; longitude: number };
 
 /** A row of the file the rider still has to decide on. */
 type Problem = {
-  key: string; index: number; address: string; parcel: string; edited: boolean;
+  key: string; index: number; address: string; parcel: string; note: string; edited: boolean;
   issue: ImportIssue; detail: string; check: AddressCheck | null;
   state: 'open' | 'busy' | 'added' | 'skipped'; error: string;
 };
 type Phase =
   | { kind: 'pick' }
   | { kind: 'reading' }
+  /** The stops read from pictures: the rider unticks what is not one before anything is looked up. */
+  | { kind: 'confirm'; found: (PhotoStop & { on: boolean })[] }
   | { kind: 'checking'; done: number; total: number }
   | { kind: 'adding'; count: number }
   | { kind: 'review'; added: number; total: number };
 
-const FORMATS = ['PDF', 'Word', 'Excel', 'CSV', 'TXT'];
+const FORMATS = ['PDF', 'Word', 'Excel', 'CSV', 'TXT', 'PNG', 'JPG'];
 const MIME_BY_EXT: Record<string, string> = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -38,7 +44,11 @@ const MIME_BY_EXT: Record<string, string> = {
   xls: 'application/vnd.ms-excel',
   csv: 'text/csv',
   txt: 'text/plain',
+  png: 'image/png',
+  jpg: 'image/jpeg',
 };
+const PICTURE = /^(?:png|jpe?g)$/;
+const MAX_PICTURES = 10;
 
 type Props = {
   visible: boolean; date: string; stops: readonly Delivery[]; near: Point | null;
@@ -65,12 +75,13 @@ export default function ImportSheet({ visible, ...props }: Props) {
 /** The server refused because this Eircode is already on that day: the rider can add it as a second parcel. */
 const sameDoor = (err: unknown) => err instanceof ApiRequestError && err.code === 'SAME_EIRCODE_SAME_DAY';
 
-const toNewStop = (address: string, parcel: string, date: string, point: Point | null, normalized: string | null, secondParcel = false): NewStop => ({
+const toNewStop = (address: string, parcel: string, note: string, date: string, point: Point | null, normalized: string | null, secondParcel = false): NewStop => ({
   trackingId: parcel.trim().toUpperCase(),
   address: { raw: address.trim(), ...(normalized && normalized !== address.trim() ? { normalized: normalized.slice(0, 400) } : {}) },
   serviceDate: date,
   ...(point ? { location: point } : {}),
   ...(secondParcel ? { secondParcel: true } : {}),
+  ...(note ? { note } : {}),
 });
 
 // Mounted fresh each time the sheet opens, so it always starts at "Choose file".
@@ -84,7 +95,7 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
   const added = (created: Delivery[]) => { saved.current = [...saved.current, ...created]; onImported(created); };
 
   /** Checks rows on the map, adds the good ones at once and keeps the rest for the rider. */
-  const addRows = async (items: { index: number; address: string; parcel: string }[]) => {
+  const addRows = async (items: { index: number; address: string; parcel: string; note: string }[]) => {
     // 1. Every address on the map (only the ones long enough to look up).
     setPhase({ kind: 'checking', done: 0, total: items.length });
     const askable = items.filter((item) => item.address.length >= 5);
@@ -98,14 +109,14 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
     const checkOf = new Map(askable.map((item, i) => [item.index, checks[i] ?? null]));
 
     // 2. Sort the rows, in file order, so a repeat is caught against the rows before it.
-    const accepted: (Accepted & { parcel: string })[] = [];
+    const accepted: (Accepted & { parcel: string; note: string })[] = [];
     const waiting: Problem[] = [];
     for (const item of items) {
       const verdict = checkRow(item.address, checkOf.get(item.index) ?? null, stops, accepted);
       if (verdict.status === 'ready') {
-        accepted.push({ id: `row-${item.index}`, raw: item.address, normalized: verdict.normalized, eircode: verdict.eircode, point: verdict.point, precise: verdict.precise, parcel: item.parcel });
+        accepted.push({ id: `row-${item.index}`, raw: item.address, normalized: verdict.normalized, eircode: verdict.eircode, point: verdict.point, precise: verdict.precise, parcel: item.parcel, note: item.note });
       } else {
-        waiting.push({ key: `row-${item.index}`, index: item.index, address: item.address, parcel: item.parcel, edited: false,
+        waiting.push({ key: `row-${item.index}`, index: item.index, address: item.address, parcel: item.parcel, note: item.note, edited: false,
           issue: verdict.issue, detail: verdict.detail, check: verdict.check, state: 'open', error: '' });
       }
     }
@@ -115,7 +126,7 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
     setPhase({ kind: 'adding', count: accepted.length });
     let addedCount = 0;
     if (accepted.length) {
-      const news = accepted.map((row) => toNewStop(row.raw, row.parcel, date, row.point, row.normalized));
+      const news = accepted.map((row) => toNewStop(row.raw, row.parcel, row.note, date, row.point, row.normalized));
       try {
         added(await submitStops(news));
         addedCount = accepted.length;
@@ -126,7 +137,7 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
             addedCount += 1;
           } catch (err) {
             const row = accepted[i];
-            waiting.push({ key: row.id, index: Number(row.id.slice(4)), address: row.raw, parcel: row.parcel, edited: false,
+            waiting.push({ key: row.id, index: Number(row.id.slice(4)), address: row.raw, parcel: row.parcel, note: row.note, edited: false,
               issue: sameDoor(err) ? 'duplicate' : 'lookup_failed',
               detail: err instanceof ApiRequestError ? err.message : 'Could not save this stop.', check: null, state: 'open', error: '' });
           }
@@ -137,16 +148,46 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
     setPhase({ kind: 'review', added: addedCount, total: items.length });
   };
 
+  // The text is read on the phone, so this works without the server; only the address check after it needs a connection.
+  const readPictures = async (uris: string[]) => {
+    setError('');
+    setPhase({ kind: 'reading' });
+    try {
+      const found = await readPhotoStops(uris);
+      if (found.length) { setPhase({ kind: 'confirm', found: found.map((stop) => ({ ...stop, on: true })) }); return; }
+      setError('No addresses were found in this picture. Use a sharp screenshot where the full address or Eircode can be read.');
+    } catch (err) {
+      if (__DEV__) console.warn('[import picture]', err);
+      setError('Could not read this picture. Try another screenshot.');
+    }
+    setPhase({ kind: 'pick' });
+  };
+  const pickPictures = async () => {
+    try {
+      // The system photo picker shows only what the rider picks, so it needs no permission.
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: MAX_PICTURES, orderedSelection: true, quality: 1 });
+      if (!result.canceled && result.assets.length) await readPictures(result.assets.slice(0, MAX_PICTURES).map((asset) => asset.uri));
+    } catch { setError('Could not open your photos. Please try again.'); }
+  };
+  const addPicked = async (found: (PhotoStop & { on: boolean })[]) => {
+    const items = found.filter((stop) => stop.on).map((stop, index) => ({ index, address: stop.address, parcel: '', note: stop.note }));
+    try { await addRows(items); } catch (err) {
+      setError(errorText(err, 'Could not add these stops. Please try again.'));
+      setPhase({ kind: 'confirm', found });
+    }
+  };
+
   const run = async () => {
     const result = await DocumentPicker.getDocumentAsync({ type: [...Object.values(MIME_BY_EXT)], copyToCacheDirectory: true });
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
     const ext = asset.name.split('.').pop()?.toLowerCase() || '';
+    if (PICTURE.test(ext) || asset.mimeType?.startsWith('image/')) { await readPictures([asset.uri]); return; }
     setError('');
     setPhase({ kind: 'reading' });
     try {
       const draft = (await postFile<ImportDraft>('/deliveries/import/file', asset.uri, 'file', asset.mimeType || MIME_BY_EXT[ext] || 'application/octet-stream', asset.name)).data;
-      const items = draft.items.map((item, index) => ({ index, address: item.address.trim(), parcel: item.trackingId.trim() }));
+      const items = draft.items.map((item, index) => ({ index, address: item.address.trim(), parcel: item.trackingId.trim(), note: item.note.trim() }));
       if (!items.length) { setError('No addresses were found in this file. Check it has one address per line or row.'); setPhase({ kind: 'pick' }); return; }
       await addRows(items);
     } catch (err) {
@@ -160,7 +201,7 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
   useEffect(() => {
     const codes = fromPhoto.current;
     if (!codes?.length) return;
-    addRows(codes.map((code, index) => ({ index, address: code, parcel: '' }))).catch((err) => {
+    addRows(codes.map((code, index) => ({ index, address: code, parcel: '', note: '' }))).catch((err) => {
       setError(err instanceof ApiRequestError ? err.message : 'Could not add these stops. Check your connection and try again.');
       setPhase({ kind: 'review', added: 0, total: codes.length });
     });
@@ -173,7 +214,7 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
   const known = () => [...stops, ...saved.current];
 
   const save = async (p: Problem, point: Point | null, normalized: string | null, secondParcel = false) => {
-    added(await submitStops([toNewStop(p.address, p.parcel, date, point, normalized, secondParcel)]));
+    added(await submitStops([toNewStop(p.address, p.parcel, p.note, date, point, normalized, secondParcel)]));
     patch(p.key, { state: 'added', error: '' });
   };
 
@@ -217,16 +258,20 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
       {phase.kind === 'pick' ? (
         <View style={[s.center, { paddingBottom: insets.bottom + 24 }]}>
           <View style={s.art}><MaterialCommunityIcons name="file-document-multiple-outline" size={44} color={c.link} /></View>
-          <Text style={s.lead}>Add a whole list of stops from a file</Text>
-          <Text style={s.body}>A courier manifest or a list with one address per line. Every address is checked on the map: the ones it finds are added straight away, the rest are shown for you to fix.</Text>
+          <Text style={s.lead}>Add a whole list of stops from a file or screenshot</Text>
+          <Text style={s.body}>A courier manifest, a list with one address per line, or screenshots of your stops. Every address is checked on the map: the ones it finds are added straight away, the rest are shown for you to fix.</Text>
           <View style={s.formats}>{FORMATS.map((f) => <LightPill key={f} text={f} />)}</View>
           <LightError text={error} />
           <LightButton title="Choose file" icon={<Ionicons name="document-outline" size={20} color={c.onInk} />} onPress={() => void run()} style={{ alignSelf: 'stretch', marginTop: 16 }} />
+          <LightButton title="Choose screenshots" variant="outline" icon={<Ionicons name="image-outline" size={20} color={c.text} />} onPress={() => void pickPictures()} style={{ alignSelf: 'stretch', marginTop: 12 }} />
         </View>
+      ) : phase.kind === 'confirm' ? (
+        <PictureStops found={phase.found} error={error} bottom={insets.bottom} onChange={(found) => setPhase({ kind: 'confirm', found })}
+          onBack={() => { setError(''); setPhase({ kind: 'pick' }); }} onAdd={() => { setError(''); void addPicked(phase.found); }} />
       ) : phase.kind === 'reading' || phase.kind === 'checking' || phase.kind === 'adding' ? (
         <View style={s.center}>
           <View style={s.art}><MaterialCommunityIcons name={phase.kind === 'reading' ? 'file-search-outline' : phase.kind === 'checking' ? 'map-search-outline' : 'playlist-plus'} size={44} color={c.link} /></View>
-          <Text style={s.lead}>{phase.kind === 'reading' ? 'Reading your file…' : phase.kind === 'checking' ? 'Checking the addresses on the map…' : `Adding ${phase.count} stops…`}</Text>
+          <Text style={s.lead}>{phase.kind === 'reading' ? 'Reading your stops…' : phase.kind === 'checking' ? 'Checking the addresses on the map…' : `Adding ${phase.count} stops…`}</Text>
           {phase.kind === 'checking' ? (
             <>
               <LightProgress progress={phase.total ? (phase.done / phase.total) * 100 : 0} style={{ alignSelf: 'stretch', marginTop: 20 }} />
@@ -239,7 +284,7 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
           <View style={s.summary}>
             <Summary icon="check-circle" tone={c.success} value={phase.added + fixedCount} label="added" />
             <Summary icon="alert-circle" tone={open ? c.warning : c.textSecondary} value={open} label={open === 1 ? 'needs a fix' : 'need a fix'} />
-            <Summary icon="file-document-outline" tone={c.textSecondary} value={phase.total} label={eircodes?.length ? 'picked' : 'in the file'} />
+            <Summary icon="file-document-outline" tone={c.textSecondary} value={phase.total} label={eircodes?.length ? 'picked' : 'in the list'} />
           </View>
           <LightError text={error} />
           {problems.length ? (
@@ -266,6 +311,38 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** What was read from the pictures, all ticked. A menu or a heading taken for an address is unticked here. */
+function PictureStops({ found, error, bottom, onChange, onBack, onAdd }: {
+  found: (PhotoStop & { on: boolean })[]; error: string; bottom: number;
+  onChange: (found: (PhotoStop & { on: boolean })[]) => void; onBack: () => void; onAdd: () => void;
+}) {
+  const count = found.filter((stop) => stop.on).length;
+  return (
+    <>
+      <FlatList data={found} keyExtractor={(_, i) => String(i)} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: bottom + 160 }}
+        ListHeaderComponent={<>
+          <Text style={s.section}>{found.length} stop{found.length === 1 ? '' : 's'} found</Text>
+          <Text style={[s.body, { textAlign: 'left', marginBottom: 12 }]}>Compare with your screenshot and untick anything that is not a stop. The addresses are checked on the map next.</Text>
+          <LightError text={error} />
+        </>}
+        renderItem={({ item, index }) => (
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: item.on }} accessibilityLabel={item.address} style={[s.pictureRow, index > 0 && s.pictureDivider]}
+            onPress={() => onChange(found.map((stop, i) => (i === index ? { ...stop, on: !stop.on } : stop)))}>
+            <Ionicons name={item.on ? 'checkbox' : 'square-outline'} size={24} color={item.on ? c.ink : c.placeholder} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: item.on ? c.text : c.textSecondary, fontSize: 16, lineHeight: 22 }}>{item.address}</Text>
+              <StopNote note={item.note} />
+            </View>
+          </Pressable>
+        )} />
+      <View style={[s.footer, { paddingBottom: bottom + 14 }]}>
+        <LightButton title={count ? `Add ${count} stop${count === 1 ? '' : 's'}` : 'Pick at least one stop'} disabled={!count} onPress={onAdd} />
+        <Pressable accessibilityRole="button" onPress={onBack} hitSlop={8} style={{ alignSelf: 'center', marginTop: 14 }}><Text style={s.link}>Choose another picture</Text></Pressable>
+      </View>
+    </>
   );
 }
 
@@ -338,6 +415,8 @@ const s = StyleSheet.create({
   input: { borderWidth: 1, borderColor: c.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, fontSize: 15, color: c.text, backgroundColor: c.surface },
   actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
   action: { flex: 1, minHeight: 46 },
+  pictureRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, paddingVertical: 14 },
+  pictureDivider: { borderTopWidth: 1, borderTopColor: c.border },
   link: { color: c.link, fontSize: 14, fontWeight: '600' },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 24, paddingTop: 12, backgroundColor: c.background, borderTopWidth: 1, borderTopColor: c.border },
 });

@@ -44,9 +44,9 @@ export class DuplicateStopError extends Error {
  * server look it up; `precise` says the point is the door, not an area. A stop that duplicates one in `existing`
  * (same Eircode, or within 15 m) is not saved unless `allowDuplicate` (two parcels for one house).
  */
-export async function createStop({ raw, parcel, date, location, normalized, precise = true, existing, allowDuplicate = false }: {
+export async function createStop({ raw, parcel, date, location, normalized, precise = true, existing, allowDuplicate = false, note = '' }: {
   raw: string; parcel: string; date: string; location: Point | null; normalized?: string | null; precise?: boolean;
-  existing: readonly Delivery[]; allowDuplicate?: boolean;
+  existing: readonly Delivery[]; allowDuplicate?: boolean; note?: string;
 }): Promise<Delivery> {
   if (!allowDuplicate) {
     const duplicate = findDuplicate({ eircode: findEircode(raw) || findEircode(normalized), point: precise ? location : null }, existing);
@@ -61,6 +61,7 @@ export async function createStop({ raw, parcel, date, location, normalized, prec
     serviceDate: date,
     ...(location ? { location } : {}),
     ...(allowDuplicate ? { secondParcel: true } : {}),
+    ...(note.trim() ? { note: note.trim() } : {}),
   }]);
   return saved;
 }

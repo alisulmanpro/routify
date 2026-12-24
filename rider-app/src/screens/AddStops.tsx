@@ -15,13 +15,14 @@ import PinSheet, { type PinResult } from '../components/PinSheet';
 import ImportSheet from '../components/ImportSheet';
 import { usePlanGate } from '../components/PlanNudge';
 import StopLines from '../components/StopLines';
+import NoteSheet, { NOTE_MAX } from '../components/NoteSheet';
 import { get, del, ApiRequestError } from '../lib/api';
 import { getRouteOrigin } from '../lib/location';
 import { checkAddress, createStop, DuplicateStopError } from '../lib/stops';
-import { forgetPendingStop, outboxFor, pendingStops, refusedStops, retryRefusedStops } from '../lib/outbox';
+import { forgetPendingStop, outboxFor, pendingStops, refusedStops, retryRefusedStops, saveStopNote } from '../lib/outbox';
 import { buzz } from '../lib/prefs';
 import { findDuplicate, type Duplicate } from '../lib/duplicates';
-import { NATIVE_BUILD_HINT, loadVoicePanel } from '../lib/optionalNative';
+import { loadVoicePanel } from '../lib/optionalNative';
 import { dayLabel, isOnlyEircode, normalizeEircodes } from '../lib/format';
 import type { Delivery } from '../lib/types';
 import { newPlaceSession, pickPlace, searchPlaces, type PlaceSuggestion } from '../lib/places';
@@ -53,6 +54,9 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
 
   const [address, setAddress] = useState('');
   const [parcel, setParcel] = useState('');
+  const [note, setNote] = useState('');
+  // The stop whose note is open (its pencil).
+  const [noteFor, setNoteFor] = useState<Delivery | null>(null);
   // The exact location the rider chose (a suggestion or a pin) for the current address text.
   const [picked, setPicked] = useState<{ label: string; approximate?: boolean; normalized?: string | null } & Point | null>(null);
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
@@ -187,7 +191,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
   };
 
   const reset = (focus = true) => {
-    setAddress(''); setParcel(''); setPicked(null); setSuggestions([]); setUnsure(false); setError(''); setPlanRequired(false); setAllowDuplicate(false);
+    setAddress(''); setParcel(''); setNote(''); setPicked(null); setSuggestions([]); setUnsure(false); setError(''); setPlanRequired(false); setAllowDuplicate(false);
     placeSession.current = newPlaceSession();
     if (focus) setTimeout(() => addressRef.current?.focus(), 50);
   };
@@ -195,7 +199,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
   // `normalized` is the address the map found for what was typed (e.g. the street of a place name or an Eircode).
   // `precise` is false for an area-level point, which then never counts as "the same door" as another stop.
   const save = async (raw: string, location: Point | null, { normalized, precise = true, duplicateOk = false }: { normalized?: string | null; precise?: boolean; duplicateOk?: boolean } = {}) => {
-    const stop = await createStop({ raw, parcel, date, location, normalized, precise, existing: stops, allowDuplicate: duplicateOk });
+    const stop = await createStop({ raw, parcel, date, location, normalized, precise, existing: stops, allowDuplicate: duplicateOk, note });
     setStops((list) => [...list, stop]);
     buzz(30);
     reset();
@@ -234,6 +238,11 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
     } finally {
       setAdding(false);
     }
+  };
+
+  const saveNote = async (stop: Delivery, text: string) => {
+    await saveStopNote(stop, text);
+    setStops((list) => list.map((d) => (d.id === stop.id ? { ...d, note: text || null } : d)));
   };
 
   const remove = useCallback((stop: Delivery) => {
@@ -341,7 +350,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
         renderScrollComponent={KeyboardAwareScrollView}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 120 }}
-        renderItem={({ item, index }) => <AddedStopRow stop={item} index={index} highlighted={highlight === item.id} onRemove={remove} />}
+        renderItem={({ item, index }) => <AddedStopRow stop={item} index={index} highlighted={highlight === item.id} onNote={setNoteFor} onRemove={remove} />}
         ListHeaderComponent={<>
         <View style={s.header}>
           <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Back">
@@ -410,6 +419,11 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
                 style={s.input} autoCapitalize="characters" autoCorrect={false} maxLength={80} returnKeyType="done" onSubmitEditing={() => void add()} />
               <Pressable accessibilityRole="button" onPress={() => gate(() => setSheet('barcode'))} hitSlop={8} accessibilityLabel="Scan the parcel barcode"><MaterialCommunityIcons name="barcode-scan" size={22} color={c.link} /></Pressable>
             </View>
+            <View style={[s.field, s.parcel]}>
+              <Ionicons name="create-outline" size={20} color={c.textSecondary} />
+              <RevealingTextInput value={note} onChangeText={setNote} placeholder="Note (optional)" placeholderTextColor={c.placeholder}
+                accessibilityLabel="Note" style={[s.input, { maxHeight: 110 }]} multiline maxLength={NOTE_MAX} />
+            </View>
             <LightButton title="Add stop" icon={<Ionicons name="add" size={22} color={c.onInk} />} onPress={() => gate(() => void add())} loading={adding} disabled={address.trim().length < 5} style={{ marginTop: 12 }} />
           </>
         ) : null}
@@ -434,7 +448,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
         {voice ? (
           <View style={s.voice}>
             {VoicePanel ? <VoicePanel compact light onText={onVoice} /> : (
-              <Text style={{ color: c.textSecondary, fontSize: 14, lineHeight: 20, textAlign: 'center' }}>Voice input is unavailable here. {NATIVE_BUILD_HINT}</Text>
+              <Text style={{ color: c.textSecondary, fontSize: 14, lineHeight: 20, textAlign: 'center' }}>Voice input is not available on this phone. Type the address instead.</Text>
             )}
             <Text style={{ color: c.textSecondary, fontSize: 13, textAlign: 'center', marginTop: 6 }}>Say the house number, street and town, or the Eircode one character at a time.</Text>
           </View>
@@ -475,6 +489,7 @@ export default function AddStops({ name, date, routeId }: { name: string; date: 
         onViewStop={(stop) => { setConfirming(null); viewStop(stop); }}
         onClose={() => setConfirming(null)} />
       <BarcodeSheet visible={sheet === 'barcode'} onClose={() => setSheet(null)} onResult={(value) => { setSheet(null); setParcel(value); }} />
+      <NoteSheet stop={noteFor} onSave={saveNote} onClose={() => setNoteFor(null)} />
       <PinSheet visible={sheet === 'pin'} position={origin} center={picked || area} onClose={() => setSheet(null)} onPick={onPin} />
       {/* Stops come in while the import runs; the sheet stays open until the rider has dealt with the rows it could not add. */}
       {/* Eircodes and addresses both go to Import, which checks each row on the map (an address or an Eircode alike). */}
@@ -508,16 +523,19 @@ function SmallButton({ icon, label, onPress }: { icon: McName; label: string; on
 }
 
 /** One added stop. Memoised: adding a stop or typing above does not redraw the rows already there. */
-const AddedStopRow = memo(function AddedStopRow({ stop, index, highlighted, onRemove }: {
-  stop: Delivery; index: number; highlighted: boolean; onRemove: (stop: Delivery) => void;
+const AddedStopRow = memo(function AddedStopRow({ stop, index, highlighted, onNote, onRemove }: {
+  stop: Delivery; index: number; highlighted: boolean; onNote: (stop: Delivery) => void; onRemove: (stop: Delivery) => void;
 }) {
   return (
     <View style={[s.stop, index > 0 && s.stopDivider, highlighted && s.stopHighlight]}>
       <View style={s.badge}><Text style={{ color: c.text, fontWeight: '600', fontSize: 16 }}>{index + 1}</Text></View>
       <View style={{ flex: 1, marginLeft: 14, marginRight: 8 }}>
-        <StopLines stop={stop} light />
+        <StopLines stop={stop} />
       </View>
-      <Pressable accessibilityRole="button" onPress={() => onRemove(stop)} hitSlop={10} accessibilityLabel="Remove stop"><Ionicons name="trash-outline" size={22} color={c.textSecondary} /></Pressable>
+      <View style={{ alignItems: 'center', gap: 20 }}>
+        <Pressable accessibilityRole="button" onPress={() => onNote(stop)} hitSlop={10} accessibilityLabel={stop.note ? 'Edit note' : 'Add note'}><Ionicons name="pencil-outline" size={22} color={c.textSecondary} /></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => onRemove(stop)} hitSlop={10} accessibilityLabel="Remove stop"><Ionicons name="trash-outline" size={22} color={c.textSecondary} /></Pressable>
+      </View>
     </View>
   );
 });

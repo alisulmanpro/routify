@@ -3,7 +3,7 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, V
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '../lib/useFocusEffect';
 import { useNav } from '../lib/nav';
-import { get, post, ApiRequestError } from '../lib/api';
+import { errorText, get, post } from '../lib/api';
 import type { StoreConfig, SubscriptionInfo } from '../lib/types';
 import { money, titleCase, shortDate } from '../lib/format';
 import { loadStoreConfig, mockEvent, openStoreSubscriptions, pickStore, PREMIUM_NAME, PREMIUM_PLAN_KEY, STORE_LABEL, trialAdjective, trialLabel, type MockEvent } from '../lib/billing';
@@ -19,7 +19,6 @@ const premiumPrice = (info: SubscriptionInfo) => {
   return plan ? money(plan.monthlyPrice, plan.currency) : null;
 };
 
-const errorText = (err: unknown, fallback: string) => (err instanceof ApiRequestError || err instanceof Error ? err.message : fallback);
 
 /** The rider's Routify Premium plan and usage (light theme). Buying happens on the Paywall screen. */
 export default function Subscription() {

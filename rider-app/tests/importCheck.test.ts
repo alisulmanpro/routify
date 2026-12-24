@@ -51,5 +51,5 @@ test('a stop already on the list, or higher up in the file, is not added twice',
 
   const earlier: Accepted[] = [{ id: 'r1', raw: '26 Main St, Lucan', normalized: null, eircode: null, point: { latitude: 53.35, longitude: -6.44 }, precise: true }];
   const again = checkRow('26 Main Street, Lucan', found('26 Main Street, Lucan, Ireland', false, 53.35, -6.44), [], earlier);
-  assert.equal(again.status === 'problem' && again.detail, 'The same address is higher up in this file.');
+  assert.equal(again.status === 'problem' && again.detail, 'The same address is higher up in this list.');
 });

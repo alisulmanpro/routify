@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ApiRequestError, API_URL, get } from '../lib/api';
+import { errorText, get } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { googleNativeAvailable, pickGoogleAccount } from '../lib/google';
 import type { PublicConfig } from '../lib/types';
@@ -43,7 +43,7 @@ export function GoogleSignIn({ onError, disabled }: { onError: (text: string) =>
       }
       await loginWithGoogle(picked.idToken);
     } catch (err) {
-      onError(err instanceof ApiRequestError ? err.message : err instanceof TypeError ? `Could not connect to ${API_URL}. Check your internet connection.` : 'Could not sign in with Google');
+      onError(errorText(err, 'Could not sign in with Google. Please try again.'));
     } finally {
       setBusy(false);
     }

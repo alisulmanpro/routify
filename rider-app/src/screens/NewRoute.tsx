@@ -7,7 +7,7 @@ import { KeyboardAwareScrollView, useRevealOnFocus } from '../components/Keyboar
 import DatePicker from '../components/DatePicker';
 import { Screen } from '../components/Kit';
 import { LightButton, LightError } from '../components/LightKit';
-import { ApiRequestError, get } from '../lib/api';
+import { ApiRequestError, errorText, get } from '../lib/api';
 import { dayKey, dayLabel, defaultRouteName, fromDayKey, todayKey } from '../lib/format';
 import { rememberRouteName } from '../lib/routeNames';
 import { createStops, fetchCurrentRoute, type NewStop } from '../lib/v2api';
@@ -72,8 +72,9 @@ export default function NewRoute({ initialDate }: { initialDate?: string }) {
       });
       if (items.length >= 300) break;
     }
-    if (!items.length) throw new Error('That route has no addresses to copy');
+    if (!items.length) return false;
     await createStops(items);
+    return true;
   };
 
   const next = async () => {
@@ -82,8 +83,9 @@ export default function NewRoute({ initialDate }: { initialDate?: string }) {
     const routeName = name.trim() || fallback;
     if (copyFrom) {
       setCopying(true);
-      try { await copyStops(copyFrom); }
-      catch (err) { setError(err instanceof Error ? err.message : 'Could not copy the stops'); setCopying(false); return; }
+      try {
+        if (!(await copyStops(copyFrom))) { setError('That route has no addresses to copy.'); setCopying(false); return; }
+      } catch (err) { setError(errorText(err, 'Could not copy the stops. Please try again.')); setCopying(false); return; }
       setCopying(false);
     }
     void rememberRouteName(date, routeName);
