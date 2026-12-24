@@ -277,24 +277,22 @@ function AreaPicker({ detected, point, current, history, startOnSaved, origin = 
     if (startOnSaved && current) return { key: 'saved', point: current, label: current.city };
     return point ? { key: 'here', point, label: detected?.city || 'Current location' } : null;
   });
-  const searchId = useRef(0);
   const placeSession = useRef(newPlaceSession());
   const q = query.trim();
   const near = current || origin || point;
   useEffect(() => {
-    const id = ++searchId.current;
-    setResults([]);
-    setSearching(false);
     if (q.length < 2) return;
     const cancel = new AbortController();
+    const live = () => !cancel.signal.aborted;
     const timer = setTimeout(() => {
       setSearching(true);
       searchPlaces(q, placeSession.current, near, cancel.signal)
-        .then((found) => { if (id === searchId.current) setResults(found); })
-        .catch(() => { if (id === searchId.current) setResults([]); })
-        .finally(() => { if (id === searchId.current) setSearching(false); });
+        .then((found) => { if (live()) setResults(found); })
+        .catch(() => { if (live()) setResults([]); })
+        .finally(() => { if (live()) setSearching(false); });
     }, SEARCH_DELAY_MS);
-    return () => { ++searchId.current; clearTimeout(timer); cancel.abort(); };
+    // The text changed: the old search is dropped, and its results do not stay under the new text.
+    return () => { clearTimeout(timer); cancel.abort(); setResults([]); setSearching(false); };
   }, [q, near]);
 
   const choose = async (key: string, label: string, at: Point | PlaceSuggestion | null) => {
