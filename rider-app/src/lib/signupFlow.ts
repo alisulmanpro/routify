@@ -29,6 +29,8 @@ export function onlyCodeDigits(text: string): string {
 /** The code of a password reset ran out, was used or was guessed wrong too often: the rider needs a new one. */
 export const isDeadResetCode = (err: unknown) => (err as { code?: unknown } | null)?.code === 'INVALID_RESET_CODE';
 
+export const isUnknownEmail = (err: unknown) => (err as { code?: unknown } | null)?.code === 'EMAIL_NOT_REGISTERED';
+
 export const isEmail = (email: string) => EMAIL.test(email.trim());
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;

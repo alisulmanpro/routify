@@ -252,8 +252,15 @@ async def forgot_password(request: Request):
     body = (await validate(request, body=ForgotBody))["body"]
     # Per address as well as per IP, so nobody can flood one inbox with codes from many IPs.
     await reset_email_limiter.check(body.email.lower())
+    # The rider is told when the email has no account, so they sign up instead of waiting for a code. That answer can be
+    # used to probe for accounts, so it shares sign-up's cap on unknown/taken emails per IP.
+    if await email_taken_limiter.exceeded(request.state.ip):
+        raise AppError(429, "RATE_LIMITED", email_taken_limiter.message)
+    if not await auth.is_registered(body.email):
+        await email_taken_limiter.check(request.state.ip)
+        raise AppError(404, "EMAIL_NOT_REGISTERED", "This email is not registered. Please sign up first.")
     auth.request_password_reset(body.email, ctx(request))
-    return respond({"sent": True, "message": "If an account exists for this email, a reset code is on its way."})
+    return respond({"sent": True, "message": "A reset code is on its way."})
 
 
 @router.post("/reset-password/verify")
