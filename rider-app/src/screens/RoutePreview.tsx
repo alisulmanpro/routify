@@ -10,6 +10,8 @@ import { LightButton, LightError } from '../components/LightKit';
 import { errorText, get, post, put, patch, del, ApiRequestError } from '../lib/api';
 import { queryClient } from '../lib/query';
 import { AppTextInput } from '../components/AppTextInput';
+import { OptionSheet, SheetOption } from '../components/OptionSheet';
+import ReviewHeader from '../components/ReviewHeader';
 import { StopNote } from '../components/StopLines';
 import { fetchRoute } from '../lib/v2api';
 import { getRouteOrigin } from '../lib/location';
@@ -55,6 +57,7 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
   // A planned route is loaded light, without notes: they come separately, and the list works without them.
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [renaming, setRenaming] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [newName, setNewName] = useState('');
   const [draftName, setDraftName] = useState(name);
 
@@ -284,17 +287,19 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
 
   if (!stops) return <Screen style={{ backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={c.ink} /></Screen>;
 
-  const type = ROUTE_TYPES.find((t) => t.key === preference) || ROUTE_TYPES[0];
   const routeName = route?.name || draftName || name || 'Route';
   const routeDate = route?.serviceDate || date || '';
   const km = route && route.distanceKm > 0 ? formatKm(route.distanceKm, units) : units === 'mi' ? '— mi' : '— km';
   const finished = route?.status === 'completed';
-  const time = !route ? '—' : finished ? formatMinutes(route.durationMin) : drive?.route === route ? (drive.min > 0 ? `${formatMinutes(Math.max(1, drive.min))} drive` : '—') : '…';
+  const time = !route ? '—' : finished ? formatMinutes(route.durationMin) : drive?.route === route ? (drive.min > 0 ? formatMinutes(Math.max(1, drive.min)) : '—') : '…';
   const onOptimise = () => { if (route?.status === 'active') void reorder(); else setTypes(true); };
   const pickType = (key: RoutePreference) => {
     setTypes(false);
     if (existing) { void (key === preference ? reorder() : replan(key)); } else { setPreference(key); void planNow(key); }
   };
+
+  // iOS shows nothing when a sheet or alert opens while another sheet is still closing.
+  const fromMenu = (open: () => void) => { setMenu(false); setTimeout(open, 350); };
 
   // Rows only change with these, so the list redraws a row only when it must.
   const rowMode: RowMode = existing ? (finished ? 'open-finished' : 'open') : 'draft';
@@ -308,67 +313,15 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
         extraData={[rowMode, reordering, notes]}
         contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 120 }}
         renderItem={({ item, index }) => <PreviewRow delivery={item} note={item.note || notes[item.id] || null} index={index} mode={rowMode} onOpen={openStop} onMove={move} />}
-        ListHeaderComponent={<>
-        <View style={s.header}>
-          <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Back to Add stops">
-            <Ionicons name="arrow-back" size={26} color={c.text} />
-          </Pressable>
-          <View style={{ flex: 1, marginLeft: 18 }}>
-            <Text style={s.title}>Review stops</Text>
-            {/* Before planning, distance and time aren't known yet. MISSING: see missing.md */}
-            <Text style={s.stats}>{stops.length} stop{stops.length === 1 ? '' : 's'} · approx {km} · {time}</Text>
-            {/* Not in the design; kept so the rider can see which route and day these stops go to. */}
-            <Text style={s.context} numberOfLines={1}>{routeName}{routeDate ? ` · ${dayLabel(routeDate)}` : ''}{route ? ` · ${ROUTE_STATE[route.status]}` : ''}</Text>
-          </View>
-        </View>
-
-        {finished ? <View style={[s.toolbar, { paddingBottom: 0 }]} /> : (
-          <View style={s.toolbar}>
-            <Text style={s.hint}>Use the arrows to reorder</Text>
-            <Pressable accessibilityRole="button" onPress={onOptimise} disabled={reordering} hitSlop={8} style={s.optimise} accessibilityLabel={`Optimise route: ${type.title}`}>
-              {reordering ? <ActivityIndicator size="small" color={c.link} /> : <Ionicons name="sparkles-outline" size={20} color={c.link} />}
-              <Text style={s.link}>Optimise route</Text>
-            </Pressable>
-          </View>
-        )}
-
-        {route && !finished ? (
-          <View style={[s.actions, { flexDirection: 'column', gap: 14 }]}>
-            <LightButton title="Optimise from my location" variant="outline" icon={<Ionicons name="navigate-outline" size={20} color={c.text} />}
-              onPress={() => void startFromHere()} disabled={reordering} />
-            <Pressable accessibilityRole="button" accessibilityLabel="Update start location" disabled={reordering} hitSlop={8}
-              onPress={() => setChoosingOrigin(true)} style={[s.action, { justifyContent: 'space-between' }]}>
-              <View style={s.action}>
-                <Ionicons name="location-outline" size={21} color={c.link} />
-                <Text style={s.link}>Update start location</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={c.link} />
-            </Pressable>
-          </View>
-        ) : null}
-        {!finished ? (
-          <View style={s.actions}>
-            <Pressable accessibilityRole="button" onPress={() => { setNewName(routeName === 'Route' ? '' : routeName); setRenaming(true); }} hitSlop={8} style={s.action}>
-              <Ionicons name="create-outline" size={20} color={c.link} /><Text style={s.link}>Rename</Text>
-            </Pressable>
-            {existing && route?.status === 'planned' ? (
-              <Pressable accessibilityRole="button" onPress={() => navigate('AddStops', { name: routeName, date: routeDate, routeId: currentId })} hitSlop={8} style={s.action}>
-                <Ionicons name="add-circle-outline" size={20} color={c.link} /><Text style={s.link}>Add stops</Text>
-              </Pressable>
-            ) : null}
-            {!existing ? (
-              <Pressable accessibilityRole="button" onPress={askDiscard} hitSlop={8} style={s.action}>
-                <Ionicons name="trash-outline" size={20} color={c.danger} /><Text style={[s.link, { color: c.danger }]}>Delete route</Text>
-              </Pressable>
-            ) : null}
-            {existing && route?.status === 'planned' ? (
-              <Pressable accessibilityRole="button" onPress={askDelete} hitSlop={8} style={s.action}>
-                <Ionicons name="trash-outline" size={20} color={c.danger} /><Text style={[s.link, { color: c.danger }]}>Delete route</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-        </>}
+        ListHeaderComponent={
+          <ReviewHeader context={[routeName, routeDate && dayLabel(routeDate), route && ROUTE_STATE[route.status]].filter(Boolean).join(' · ')}
+            stops={stops.length} distance={km} time={time} timeLabel={finished ? 'Total time' : 'Driving'} busy={reordering} onBack={goBack}
+            onMore={finished ? undefined : () => setMenu(true)}
+            onOptimise={finished ? undefined : onOptimise}
+            onMyLocation={route && !finished ? () => void startFromHere() : undefined}
+            onStartLocation={route && !finished ? () => setChoosingOrigin(true) : undefined}
+            onAddStops={existing && route?.status === 'planned' ? () => navigate('AddStops', { name: routeName, date: routeDate, routeId: currentId }) : undefined} />
+        }
         ListFooterComponent={<>
         {existing && !stops.length ? <Text style={{ color: c.textSecondary, fontSize: 15, marginTop: 16 }}>{route ? 'No stops on this route.' : 'Route not found. It may have been planned again as a new route.'}</Text> : null}
         <LightError text={error} />
@@ -387,6 +340,11 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
       </View>
 
       {choosingOrigin && route ? <RouteOriginPicker origin={route.origin} onClose={() => setChoosingOrigin(false)} onConfirm={updateOrigin} /> : null}
+
+      <OptionSheet visible={menu} title="Route options" subtitle={routeName} onClose={() => setMenu(false)}>
+        <SheetOption icon="create-outline" title="Rename route" onPress={() => fromMenu(() => { setNewName(routeName === 'Route' ? '' : routeName); setRenaming(true); })} />
+        {!existing || route?.status === 'planned' ? <SheetOption icon="trash-outline" title="Delete route" danger onPress={() => fromMenu(existing ? askDelete : askDiscard)} /> : null}
+      </OptionSheet>
 
       <Modal visible={renaming} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setRenaming(false)}>
         <Pressable accessible={false} style={s.backdrop} onPress={() => setRenaming(false)}>
@@ -484,17 +442,7 @@ function statusTag(d: Delivery): Tag {
 }
 
 const s = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'flex-start' },
-  title: { color: c.text, fontSize: 26, fontWeight: '700', lineHeight: 30 },
-  stats: { color: c.textSecondary, fontSize: 16, marginTop: 6 },
-  context: { color: c.placeholder, fontSize: 13, marginTop: 2 },
-  toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 28, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: c.border },
-  hint: { color: c.textSecondary, fontSize: 15 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.border },
-  action: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   nameInput: { borderWidth: 1, borderColor: c.border, borderRadius: lr.field, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: c.text, marginBottom: 16 },
-  optimise: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  link: { color: c.link, fontSize: 17, fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 18 },
   divider: { borderTopWidth: 1, borderTopColor: c.border },
   badge: { width: 28, height: 28, borderRadius: 14, backgroundColor: c.soft, alignItems: 'center', justifyContent: 'center', marginTop: 1 },

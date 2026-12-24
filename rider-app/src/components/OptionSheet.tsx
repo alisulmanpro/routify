@@ -33,12 +33,12 @@ export function OptionSheet({ visible, title, subtitle, onClose, children }: { v
   );
 }
 
-export function SheetOption({ icon, title, hint, selected, onPress }: { icon: keyof typeof Ionicons.glyphMap; title: string; hint?: string; selected?: boolean; onPress: () => void }) {
+export function SheetOption({ icon, title, hint, selected, danger, onPress }: { icon: keyof typeof Ionicons.glyphMap; title: string; hint?: string; selected?: boolean; danger?: boolean; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ selected: !!selected }} onPress={onPress} style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]}>
-      <View style={s.icon}><Ionicons name={icon} size={22} color={c.text} /></View>
+      <View style={s.icon}><Ionicons name={icon} size={22} color={danger ? c.danger : c.text} /></View>
       <View style={{ flex: 1 }}>
-        <Text style={s.rowTitle}>{title}</Text>
+        <Text style={[s.rowTitle, danger && { color: c.danger }]}>{title}</Text>
         {hint ? <Text style={s.rowHint}>{hint}</Text> : null}
       </View>
       {selected ? <Ionicons name="checkmark" size={22} color={c.ink} /> : null}
