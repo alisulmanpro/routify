@@ -7,7 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Screen } from '../components/Kit';
 import { type McName } from '../components/Premium';
 import { LightButton, LightError } from '../components/LightKit';
-import { get, post, put, patch, del, ApiRequestError } from '../lib/api';
+import { errorText, get, post, put, patch, del, ApiRequestError } from '../lib/api';
 import { queryClient } from '../lib/query';
 import { AppTextInput } from '../components/AppTextInput';
 import { StopNote } from '../components/StopLines';
@@ -48,6 +48,8 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
   const [route, setRoute] = useState<Route | null>(null);
   const [reordering, setReordering] = useState(false);
   const [choosingOrigin, setChoosingOrigin] = useState(false);
+  // Driving time on the road, without the minutes the plan adds for each stop: the number the rider compares with a map app.
+  const [drive, setDrive] = useState<{ route: Route; min: number } | null>(null);
   const existing = !!routeId;
   const { units } = usePrefs();
   // A planned route is loaded light, without notes: they come separately, and the list works without them.
@@ -93,6 +95,16 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
     })();
   }, [existing, ids, date]));
 
+  useEffect(() => {
+    if (!route || route.status === 'completed' || !route.stops.length) return;
+    let live = true;
+    const show = (min: number) => { if (live) setDrive({ route, min }); };
+    get<{ durationMin: number | null }>(`/v2/routes/${route.id}/geometry`)
+      .then(({ data }) => show(data.durationMin ?? plannedDriveMin(route)))
+      .catch(() => show(plannedDriveMin(route)));
+    return () => { live = false; };
+  }, [route]);
+
   // Existing planned route, another route type picked: plan the same stops again that way (the route is replaced).
   const replan = async (key: RoutePreference) => {
     if (!route) return;
@@ -111,7 +123,7 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
     }
   };
 
-  // Running route: re-order its open stops from where the rider is now.
+  // The same route type again (e.g. after moving stops by hand), or a running route: re-order the open stops from the route's start.
   const reorder = async () => {
     if (!route) return;
     setReordering(true);
@@ -136,6 +148,23 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
       showRoute(data);
       refreshLists();
       setChoosingOrigin(false);
+    } finally {
+      setReordering(false);
+    }
+  };
+
+  // One tap: the route starts where the rider is now, and its stops are put in the best order from there.
+  const startFromHere = async () => {
+    if (!route || reordering) return;
+    setReordering(true);
+    setError('');
+    try {
+      const here = await getRouteOrigin();
+      if (!here) { setError('Could not get your location. Turn on location for this app, or choose a start location.'); return; }
+      showRoute((await post<Route>(`/routes/${route.id}/optimize`, { origin: here })).data);
+      refreshLists();
+    } catch (err) {
+      setError(errorText(err, 'Could not optimise the route. Check your connection and try again.'));
     } finally {
       setReordering(false);
     }
@@ -259,12 +288,12 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
   const routeName = route?.name || draftName || name || 'Route';
   const routeDate = route?.serviceDate || date || '';
   const km = route && route.distanceKm > 0 ? formatKm(route.distanceKm, units) : units === 'mi' ? '— mi' : '— km';
-  const time = route && route.durationMin > 0 ? formatMinutes(route.durationMin) : '—';
   const finished = route?.status === 'completed';
+  const time = !route ? '—' : finished ? formatMinutes(route.durationMin) : drive?.route === route ? (drive.min > 0 ? `${formatMinutes(Math.max(1, drive.min))} drive` : '—') : '…';
   const onOptimise = () => { if (route?.status === 'active') void reorder(); else setTypes(true); };
   const pickType = (key: RoutePreference) => {
     setTypes(false);
-    if (existing) { if (key !== preference) void replan(key); } else { setPreference(key); void planNow(key); }
+    if (existing) { void (key === preference ? reorder() : replan(key)); } else { setPreference(key); void planNow(key); }
   };
 
   // Rows only change with these, so the list redraws a row only when it must.
@@ -304,14 +333,18 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
         )}
 
         {route && !finished ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Update start location" disabled={reordering}
-            onPress={() => setChoosingOrigin(true)} style={[s.actions, { justifyContent: 'space-between', alignItems: 'center' }]}>
-            <View style={[s.action, { flex: 1 }]}>
-              <Ionicons name="location-outline" size={21} color={c.link} />
-              <Text style={s.link}>Update start location</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={c.link} />
-          </Pressable>
+          <View style={[s.actions, { flexDirection: 'column', gap: 14 }]}>
+            <LightButton title="Optimise from my location" variant="outline" icon={<Ionicons name="navigate-outline" size={20} color={c.text} />}
+              onPress={() => void startFromHere()} disabled={reordering} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Update start location" disabled={reordering} hitSlop={8}
+              onPress={() => setChoosingOrigin(true)} style={[s.action, { justifyContent: 'space-between' }]}>
+              <View style={s.action}>
+                <Ionicons name="location-outline" size={21} color={c.link} />
+                <Text style={s.link}>Update start location</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={c.link} />
+            </Pressable>
+          </View>
         ) : null}
         {!finished ? (
           <View style={s.actions}>
@@ -393,6 +426,9 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
     </Screen>
   );
 }
+
+/** The planned legs added up, for when the road time cannot be loaded. Each leg is in whole minutes, so short hops count little. */
+const plannedDriveMin = (route: Route) => route.stops.reduce((sum, stop) => sum + (stop.delivery.status === 'pending' || stop.delivery.status === 'in_progress' ? stop.legDurationMin : 0), 0);
 
 type Tag = { text: string; fg: string; bg: string; icon: ComponentProps<typeof Ionicons>['name'] };
 

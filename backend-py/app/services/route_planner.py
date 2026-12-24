@@ -31,7 +31,7 @@ def plan_route(*, origin: dict | None, stops: list[dict], preference: str, avg_s
     if not stops:
         return {"order": [], "legs": [], "distanceKm": 0, "durationMin": 0}
 
-    nodes = _cluster(stops) if preference == "smart" else [{"latitude": s["latitude"], "longitude": s["longitude"], "members": [s]} for s in stops]
+    nodes = cluster_stops(stops) if preference == "smart" else [{"latitude": s["latitude"], "longitude": s["longitude"], "members": [s]} for s in stops]
     road = _road_lookup(matrix)
 
     def cost(a: dict | None, b: dict) -> float:
@@ -227,7 +227,7 @@ def _improve(table: list[list[float]], path: list[int], deadline: float | None =
     return seq[1:]
 
 
-def _cluster(stops: list[dict]) -> list[dict]:
+def cluster_stops(stops: list[dict]) -> list[dict]:
     nodes: list[dict] = []
     for stop in stops:
         home = next((n for n in nodes if n["members"][0]["addressKey"] == stop["addressKey"] or haversine_km(n["members"][0], stop) <= CLUSTER_KM), None)
