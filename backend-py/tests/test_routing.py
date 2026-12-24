@@ -267,3 +267,32 @@ async def test_navigation_reroutes_through_the_backend(client):
     finally:
         routing_service.set_route_for_tests()
     assert (await client.post("/api/v2/navigation/route", headers=auth, json={"start": {"latitude": 99, "longitude": 0}, "target": {"latitude": 1, "longitude": 1}})).status_code == 400
+
+
+async def test_each_route_type_has_its_own_goal(monkeypatch):
+    """Smartest: least time, one job per address. Most efficient: least distance, every stop. Nearest first: never VROOM."""
+    seen = []
+
+    async def fake_vroom(request: dict) -> dict:
+        seen.append(request)
+        steps = [{"type": "job", "id": j["id"], "distance": 1000 * (k + 1), "duration": 120 * (k + 1)} for k, j in enumerate(reversed(request["jobs"]))]
+        return {"code": 0, "routes": [{"steps": steps}], "unassigned": []}
+
+    monkeypatch.setattr(optimizer, "_vroom_url", lambda: "http://vroom.test")
+    monkeypatch.setattr(optimizer, "_post_vroom", fake_vroom)
+    origin = {"latitude": 53.30, "longitude": -6.30}
+    # a and c are the same address, with b far away between them in the list.
+    stops = [{"id": i, "latitude": lat, "longitude": -6.30, "addressKey": key} for i, lat, key in (("a", 53.31, "x"), ("b", 53.35, "y"), ("c", 53.31, "x"))]
+    settings = {"route": {"avgSpeedKmh": 25, "stopServiceMinutes": 3}}
+
+    smart = await optimizer.plan(origin, stops, "smart", settings)
+    assert "costs" not in seen[0]["vehicles"][0] and [j["service"] for j in seen[0]["jobs"]] == [360, 180]
+    assert smart["order"] == ["b", "a", "c"] and smart["distanceKm"] == 2.0 and smart["durationMin"] == 4 + 9
+    assert [leg["id"] for leg in smart["legs"]] == smart["order"]
+
+    shortest = await optimizer.plan(origin, stops, "shortest", settings)
+    assert seen[1]["vehicles"][0]["costs"] == {"per_hour": 0, "per_km": 1000} and len(seen[1]["jobs"]) == 3
+    assert shortest["order"] == ["c", "b", "a"]
+
+    nearest = await optimizer.plan(origin, stops, "nearest_first", settings)
+    assert len(seen) == 2 and nearest["order"] == ["a", "c", "b"]
