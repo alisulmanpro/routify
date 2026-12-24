@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import ConfirmMap from './ConfirmMap';
 import BarcodeSheet from './BarcodeSheet';
 import { LightButton, LightError } from '../LightKit';
+import { NOTE_MAX } from '../NoteSheet';
 import { DuplicateSheet, StopAddedCard } from '../StopPrompts';
 import { ApiRequestError } from '../../lib/api';
 import { checkAddress, createStop, DuplicateStopError } from '../../lib/stops';
@@ -44,6 +45,7 @@ function ConfirmBody({ eircode, date, near, existing, onAdded, onRescan, onViewS
   const [check, setCheck] = useState<GeocodeCheck | null>(null);
   const [verifying, setVerifying] = useState(true);
   const [parcel, setParcel] = useState('');
+  const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
   // A stop already on the list is reported straight away, while the Eircode is still being looked up.
@@ -88,7 +90,7 @@ function ConfirmBody({ eircode, date, near, existing, onAdded, onRescan, onViewS
       // looks it up again when the route is planned.
       const stop = await createStop({
         raw: eircode, parcel, date, location: point, normalized: check?.normalized, precise: !!point && !check?.approximate,
-        existing, allowDuplicate: duplicateOk,
+        existing, allowDuplicate: duplicateOk, note,
       });
       onAdded(stop);
       setAdded(stop);
@@ -132,6 +134,12 @@ function ConfirmBody({ eircode, date, near, existing, onAdded, onRescan, onViewS
             <Pressable accessibilityRole="button" onPress={() => setBarcode(true)} hitSlop={8} accessibilityLabel="Scan the parcel barcode">
               <MaterialCommunityIcons name="barcode-scan" size={22} color={c.link} />
             </Pressable>
+          </View>
+
+          <Text style={[s.label, { marginTop: 14 }]}>Note <Text style={{ color: c.placeholder, fontWeight: '400' }}>(optional)</Text></Text>
+          <View style={s.field}>
+            <AppTextInput value={note} onChangeText={setNote} placeholder="e.g. Ring the side door" placeholderTextColor={c.placeholder} style={s.input}
+              accessibilityLabel="Note" maxLength={NOTE_MAX} returnKeyType="done" />
           </View>
 
           {error ? <View style={{ marginTop: 12 }}><LightError text={error} /></View> : null}

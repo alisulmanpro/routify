@@ -10,6 +10,7 @@ import { LightButton, LightError } from '../components/LightKit';
 import { get, post, put, patch, del, ApiRequestError } from '../lib/api';
 import { queryClient } from '../lib/query';
 import { AppTextInput } from '../components/AppTextInput';
+import { StopNote } from '../components/StopLines';
 import { fetchRoute } from '../lib/v2api';
 import { getRouteOrigin } from '../lib/location';
 import { RouteOriginPicker } from '../lib/serviceArea';
@@ -49,6 +50,8 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
   const [choosingOrigin, setChoosingOrigin] = useState(false);
   const existing = !!routeId;
   const { units } = usePrefs();
+  // A planned route is loaded light, without notes: they come separately, and the list works without them.
+  const [notes, setNotes] = useState<Record<string, string>>({});
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState('');
   const [draftName, setDraftName] = useState(name);
@@ -61,6 +64,13 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
     fetchRoute(currentId)
       .then((r) => { showRoute(r); setError(''); })
       .catch((err) => { setError(err instanceof ApiRequestError ? err.message : 'Could not load this route'); setStops((list) => list ?? []); });
+  }, [currentId]));
+
+  useFocusEffect(useCallback(() => {
+    if (!currentId) return;
+    get<Route>(`/routes/${currentId}`)
+      .then(({ data }) => setNotes(Object.fromEntries(data.stops.flatMap(({ delivery: d }) => (d.note ? [[d.id, d.note]] : [])))))
+      .catch(() => {});
   }, [currentId]));
 
   useFocusEffect(useCallback(() => {
@@ -266,9 +276,9 @@ export default function RoutePreview({ name, date, ids, routeId }: { name?: stri
       <FlashList
         data={stops}
         keyExtractor={(d) => d.id}
-        extraData={[rowMode, reordering]}
+        extraData={[rowMode, reordering, notes]}
         contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 120 }}
-        renderItem={({ item, index }) => <PreviewRow delivery={item} index={index} mode={rowMode} onOpen={openStop} onMove={move} />}
+        renderItem={({ item, index }) => <PreviewRow delivery={item} note={item.note || notes[item.id] || null} index={index} mode={rowMode} onOpen={openStop} onMove={move} />}
         ListHeaderComponent={<>
         <View style={s.header}>
           <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Back to Add stops">
@@ -393,7 +403,7 @@ const ROUTE_STATE: Record<Route['status'], string> = { planned: 'Planned', activ
 type RowMode = 'draft' | 'open' | 'open-finished';
 
 /** One stop of the review list. Memoised: it redraws only when its stop, number or mode changes. */
-const PreviewRow = memo(function PreviewRow({ delivery: d, index: i, mode, onOpen, onMove }: { delivery: Delivery; index: number; mode: RowMode; onOpen: (d: Delivery) => void; onMove: (index: number, dir: -1 | 1) => void }) {
+const PreviewRow = memo(function PreviewRow({ delivery: d, note, index: i, mode, onOpen, onMove }: { delivery: Delivery; note: string | null; index: number; mode: RowMode; onOpen: (d: Delivery) => void; onMove: (index: number, dir: -1 | 1) => void }) {
   const { title, address } = stopCardText(d);
   const tag = d.status === 'pending' ? locationTag(d) : statusTag(d);
   return (
@@ -402,6 +412,7 @@ const PreviewRow = memo(function PreviewRow({ delivery: d, index: i, mode, onOpe
       <View style={{ flex: 1, marginLeft: 14, marginRight: 8 }}>
         <Text style={s.code} numberOfLines={address ? 1 : 2}>{title}</Text>
         {address ? <Text style={s.address} numberOfLines={3}>{address}</Text> : null}
+        <StopNote note={note} />
         {tag ? (
           <View style={[s.tag, { backgroundColor: tag.bg }]}>
             <Ionicons name={tag.icon} size={16} color={tag.fg} />

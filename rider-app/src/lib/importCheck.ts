@@ -59,7 +59,7 @@ export function checkRow(address: string, check: AddressCheck | null, existing: 
   const duplicate = findDuplicate({ eircode, point: precise ? point : null }, [...existing, ...earlier.map(asStop)]);
   if (duplicate) {
     const inFile = duplicate.index >= existing.length;
-    return problem('duplicate', inFile ? 'The same address is higher up in this file.' : `Already in your stops (#${duplicate.index + 1}).`);
+    return problem('duplicate', inFile ? 'The same address is higher up in this list.' : `Already in your stops (#${duplicate.index + 1}).`);
   }
   if (!point) return problem('not_found', 'The map could not find this address. Fix the spelling or add the Eircode.');
   const issues = check.normalized ? suggestionIssues(text, check.normalized) : [];

@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import * as Sentry from '@sentry/react-native';
 import { deleteAsync, documentDirectory, makeDirectoryAsync, moveAsync } from 'expo-file-system/legacy';
-import { api, ApiRequestError, isOnline, NetworkError, newId, onOnlineChange, postFile } from '../api';
+import { api, ApiRequestError, isOnline, NetworkError, newId, onOnlineChange, patch, postFile } from '../api';
 import { queryClient } from '../query';
 import { rememberStopEvent } from '../queries';
 import { applyLocalEvent, toDelivery, type V2BatchStop, type V2EventResult } from '../v2';
 import type { NewStop, StopEvent } from '../v2api';
 import type { Delivery, Route } from '../types';
-import { FallbackStore, Outbox, describeRejection, refusedIndexes, type OutboxItem, type OutboxSummary, type SendOutcome } from './core';
+import { FallbackStore, Outbox, refusedIndexes, type OutboxItem, type OutboxSummary, type SendOutcome } from './core';
 import { sqliteStore } from './sqliteStore';
 
 const SYNC_EVERY_MS = 30_000;
@@ -21,9 +21,9 @@ function classify(err: unknown): SendOutcome {
     if (err.status >= 500 || err.status === 429 || err.status === 401 || err.code === 'IDEMPOTENCY_IN_PROGRESS') {
       return { status: 'retry', error: err.message };
     }
-    return { status: 'rejected', error: describeRejection(err.message, err.details), code: err.code };
+    return { status: 'rejected', error: err.message, code: err.code };
   }
-  return { status: 'retry', error: err instanceof Error ? err.message : 'Could not send' };
+  return { status: 'retry', error: 'Could not send yet' };
 }
 
 async function sendItems(items: OutboxItem[]): Promise<SendOutcome[]> {
@@ -50,14 +50,26 @@ async function sendItems(items: OutboxItem[]): Promise<SendOutcome[]> {
 async function sendCreates(items: OutboxItem[]): Promise<SendOutcome[]> {
   try {
     const res = await api<{ stops: V2BatchStop[] }>('/v2/deliveries/batch', {
-      method: 'POST', idempotent: true, body: { items: items.map((i) => ({ ...i.payload, clientId: i.key })) },
+      method: 'POST', idempotent: true, body: { items: items.map(({ payload: { noteChanged: _, ...stop }, key }) => ({ ...stop, clientId: key })) },
     });
     const byClient = new Map(res.data.stops.map((s) => [s.clientId, s]));
-    return items.map((i) => {
-      const stop = byClient.get(i.key);
-      return stop ? { status: 'sent', serverId: stop.id, result: toDelivery(stop, { serviceDate: stop.serviceDate, routeId: stop.routeId }) }
-        : { status: 'retry', error: 'Not saved yet' };
-    });
+    const outcomes: SendOutcome[] = [];
+    for (const item of items) {
+      const stop = byClient.get(item.key);
+      if (!stop) { outcomes.push({ status: 'retry', error: 'Not saved yet' }); continue; }
+      const note = (item.payload as NewStop).note || null;
+      if (item.payload.noteChanged) {
+        // An earlier try may have reached the server with the old note (its answer was lost), and a stop it already has is
+        // not changed by sending it again. So a note changed on the phone is also set by itself.
+        try { await patch(`/deliveries/${stop.id}`, { note }); } catch (err) {
+          const outcome = classify(err);
+          if (outcome.status === 'retry') { outcomes.push(outcome); continue; }
+        }
+      }
+      // The answer leaves the note out (v2 is light): the one just sent is kept, so the list shows it.
+      outcomes.push({ status: 'sent', serverId: stop.id, result: { ...toDelivery(stop, { serviceDate: stop.serviceDate, routeId: stop.routeId }), note } });
+    }
+    return outcomes;
   } catch (err) {
     const outcome = classify(err);
     if (outcome.status !== 'rejected' || !(err instanceof ApiRequestError)) return items.map(() => outcome);
@@ -200,7 +212,7 @@ export function pendingStop(clientId: string, stop: NewStop): Delivery {
       raw: stop.address.raw, normalized: stop.address.normalized ?? null, latitude: stop.location?.latitude ?? null, longitude: stop.location?.longitude ?? null,
       geocoded: !!stop.location, approximate: false, geocodeStatus: stop.location ? 'found' : 'pending', postalCode: null,
     },
-    status: 'pending', proof: null, note: null, failure: null, serviceDate: stop.serviceDate, routeId: null, stopOrder: null,
+    status: 'pending', proof: null, note: stop.note || null, failure: null, serviceDate: stop.serviceDate, routeId: null, stopOrder: null,
     arrivedAt: null, deliveredAt: null, failedAt: null, createdAt: '', flags: ['pending_sync'],
   };
 }
@@ -233,6 +245,25 @@ export async function forgetPendingStop(clientId: string) {
   const outbox = active();
   const item = (await outbox.list()).find((i) => i.kind === 'create' && i.key === clientId);
   if (item) await outbox.discard(item.id);
+}
+
+/**
+ * Saves a stop's note ('' clears it). A stop still on the phone gets it in what will be sent; one that went out while the
+ * rider was typing is changed on the server under its new id.
+ */
+export async function saveStopNote(stop: Delivery, note: string) {
+  let id = stop.id;
+  if (stop.flags.includes('pending_sync')) {
+    const outbox = active();
+    // A send already underway carries the old text: wait for it, then see whether the stop is still here.
+    await outbox.flush();
+    const item = (await outbox.list()).find((i) => i.kind === 'create' && i.key === stop.id);
+    if (item && await outbox.amend(item.id, { note: note || undefined, noteChanged: true })) return;
+    const serverId = outbox.sentAs(stop.id);
+    if (!serverId) throw new ApiRequestError(409, { code: 'STOP_JUST_SAVED', message: 'This stop was just saved. Close this and open its note again.' });
+    id = serverId;
+  }
+  await patch(`/deliveries/${id}`, { note: note || null });
 }
 
 /**

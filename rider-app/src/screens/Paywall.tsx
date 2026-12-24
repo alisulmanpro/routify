@@ -4,7 +4,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import type { PurchasesPackage } from 'react-native-purchases';
 import { useFocusEffect } from '../lib/useFocusEffect';
 import { useNav } from '../lib/nav';
-import { get, ApiRequestError } from '../lib/api';
+import { errorText, get } from '../lib/api';
 import { queryClient } from '../lib/query';
 import { retryRefusedStops } from '../lib/outbox';
 import type { SubscriptionInfo } from '../lib/types';
@@ -38,7 +38,6 @@ const FEATURES: { icon: React.ComponentProps<typeof MaterialCommunityIcons>['nam
   { icon: 'headset', text: 'Priority support' },
 ];
 
-const errorText = (err: unknown, fallback: string) => (err instanceof ApiRequestError || err instanceof Error ? err.message : fallback);
 
 async function loadOffer(): Promise<Loaded> {
   const [me, config] = await Promise.all([get<SubscriptionInfo>('/subscriptions/me'), loadStoreConfig()]);

@@ -70,20 +70,6 @@ export function refusedIndexes(details: unknown, count: number): Set<number> {
   return new Set([...out].filter((i) => Number.isInteger(i) && i >= 0 && i < count));
 }
 
-/**
- * The server's message plus what it says is wrong, e.g. "Validation failed (address.raw: Too short)". The server's
- * validation answer is just "Validation failed" with the fields in `details`; without this the rider (and support)
- * cannot tell which field of which stop was refused.
- */
-export function describeRejection(message: string, details: unknown): string {
-  if (!Array.isArray(details)) return message;
-  const parts = (details as { path?: unknown; message?: unknown }[])
-    .filter((d) => typeof d?.message === 'string' && d.message)
-    .slice(0, 2)
-    .map((d) => (typeof d.path === 'string' && d.path ? `${d.path.replace(/^items\.\d+\.?/, '')}: ${d.message}` : String(d.message)).replace(/^: /, ''));
-  return parts.length ? `${message} (${parts.join('; ')})` : message;
-}
-
 export const MAX_CREATE_BATCH = 500;
 const MAX_BACKOFF_MS = 5 * 60_000;
 /** 2 s, 4 s, 8 s … up to 5 min between tries while the network is down. */
@@ -159,6 +145,12 @@ export class Outbox {
     return outcome;
   }
 
+  /** The same without forgetting it: the rider may change a stop that was just sent more than once. */
+  sentAs(id: string): string | undefined {
+    const outcome = this.results.get(id);
+    return outcome?.status === 'sent' ? outcome.serverId : undefined;
+  }
+
   /** Sends everything due, in order. Concurrent calls share one run. */
   flush(): Promise<void> {
     if (!this.running) this.running = this.run().finally(() => { this.running = null; });
@@ -184,8 +176,8 @@ export class Outbox {
         let outcomes: SendOutcome[];
         try {
           outcomes = await this.send(batch);
-        } catch (err) {
-          outcomes = batch.map(() => ({ status: 'retry' as const, error: err instanceof Error ? err.message : 'Could not send' }));
+        } catch {
+          outcomes = batch.map(() => ({ status: 'retry' as const, error: 'Could not send yet' }));
         }
         let stop = false;
         for (let i = 0; i < batch.length; i += 1) {
@@ -237,6 +229,16 @@ export class Outbox {
     await this.store.put(item);
     this.changed();
     await this.flush();
+  }
+
+  /** Changes what an item will send, without sending it (e.g. the note of a stop still on the phone). False when it is not here any more. */
+  async amend(id: string, payloadPatch: Record<string, unknown>): Promise<boolean> {
+    const item = (await this.load()).find((i) => i.id === id);
+    if (!item) return false;
+    item.payload = { ...item.payload, ...payloadPatch };
+    await this.store.put(item);
+    this.changed();
+    return true;
   }
 
   /** Sends what is waiting now, ignoring the backoff (the connection just came back, the app was opened). */

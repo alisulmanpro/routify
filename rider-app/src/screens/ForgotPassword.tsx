@@ -3,18 +3,15 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from '../components/KeyboardAware';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../lib/auth';
-import { ApiRequestError, API_URL, get, post } from '../lib/api';
+import { errorText, get, post } from '../lib/api';
 import type { PublicConfig } from '../lib/types';
 import { Screen } from '../components/Kit';
 import { LightBrand, LightButton, LightError, LightField } from '../components/LightKit';
 import { AUTOFILL } from '../lib/inputs';
+import { CODE_LENGTH, isDeadResetCode, isEmail, onlyCodeDigits, passwordProblem, RESEND_SECONDS } from '../lib/signupFlow';
 import { light as c } from '../lib/theme';
 
-type Step = 'email' | 'code' | 'password';
-const RESEND_SECONDS = 60;
-
-const errorText = (err: unknown, fallback: string) =>
-  err instanceof ApiRequestError ? err.message : err instanceof TypeError ? `Could not connect to ${API_URL}. Check that the backend is running.` : fallback;
+type Step = 'email' | 'code' | 'password' | 'done';
 
 /** Email → 6-digit code → new password, then the rider is signed straight in. */
 export default function ForgotPassword({ initialEmail = '', onBack }: { initialEmail?: string; onBack: () => void }) {
@@ -43,31 +40,49 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
   };
 
   const sendCode = () => act(async () => {
+    if (!isEmail(email)) { setError('Enter a valid email address.'); return; }
     await post('/auth/forgot-password', { email: email.trim() });
     setCode('');
     setCooldown(RESEND_SECONDS);
     setStep('code');
-  }, 'Could not send the code');
+  }, 'Could not send the code. Please try again.');
+
+  // The app was closed while the rider was reading the email: the code they already have still works.
+  const haveCode = () => {
+    if (!isEmail(email)) { setError('Enter the email address the code was sent to.'); return; }
+    setError('');
+    setCode('');
+    setStep('code');
+  };
 
   const verifyCode = () => act(async () => {
     await post('/auth/reset-password/verify', { email: email.trim(), code });
     setStep('password');
-  }, 'Could not check the code');
+  }, 'Could not check the code. Please try again.');
 
   const resetPassword = () => act(async () => {
-    if (password !== confirm) throw new ApiRequestError(400, { code: 'MISMATCH', message: 'The two passwords do not match' });
-    await post('/auth/reset-password', { email: email.trim(), code, newPassword: password, confirmPassword: confirm });
-    await login(email.trim(), password);
-  }, 'Could not reset your password');
+    const problem = passwordProblem(password, confirm, minLength);
+    if (problem) { setError(problem); return; }
+    try {
+      await post('/auth/reset-password', { email: email.trim(), code, newPassword: password, confirmPassword: confirm });
+    } catch (err) {
+      // The code ran out since it was checked: back to the code page, where a new one can be asked for.
+      if (isDeadResetCode(err)) { setCode(''); setStep('code'); }
+      throw err;
+    }
+    // The password is changed from here on and the code is used up, so a failed sign-in must not look like a failed reset.
+    try { await login(email.trim(), password); } catch { setStep('done'); }
+  }, 'Could not reset your password. Please try again.');
 
   const titles: Record<Step, [string, string]> = {
     email: ['Forgot your password?', "Enter your account's email and we'll send you a 6-digit code."],
-    code: ['Check your email', `If an account exists for ${email.trim()}, we've sent it a 6-digit code. It expires in 15 minutes.`],
+    code: ['Check your email', `If ${email.trim()} has a Routify account, a ${CODE_LENGTH}-digit code is on its way. It expires in 15 minutes.`],
     password: ['Choose a new password', 'This signs you out on every other device.'],
+    done: ['Password changed', 'Your new password is saved. Sign in with it to continue.'],
   };
 
   const order: Step[] = ['email', 'code', 'password'];
-  const goBack = () => { setError(''); if (step === 'email') onBack(); else setStep(step === 'password' ? 'code' : 'email'); };
+  const goBack = () => { setError(''); if (step === 'email' || step === 'done') onBack(); else setStep(step === 'password' ? 'code' : 'email'); };
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
@@ -79,9 +94,11 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
           </Pressable>
           <Text style={s.title}>{titles[step][0]}</Text>
           <Text style={s.subtitle}>{titles[step][1]}</Text>
-          <View style={s.steps} accessibilityLabel={`Step ${order.indexOf(step) + 1} of ${order.length}`}>
-            {order.map((name, i) => <View key={name} style={[s.stepBar, i <= order.indexOf(step) && { backgroundColor: c.ink }]} />)}
-          </View>
+          {step !== 'done' ? (
+            <View style={s.steps} accessibilityLabel={`Step ${order.indexOf(step) + 1} of ${order.length}`}>
+              {order.map((name, i) => <View key={name} style={[s.stepBar, i <= order.indexOf(step) && { backgroundColor: c.ink }]} />)}
+            </View>
+          ) : null}
 
           <LightError text={error} />
 
@@ -90,22 +107,24 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
               <LightField label="Email" {...AUTOFILL.email} autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail}
                 placeholder="name@example.com" returnKeyType="send" onSubmitEditing={() => { if (email.trim()) void sendCode(); }} />
               <LightButton title="Send code" onPress={sendCode} loading={busy} disabled={!email.trim()} style={{ marginTop: 28 }} />
+              <Pressable accessibilityRole="button" onPress={haveCode} disabled={busy} style={{ alignItems: 'center', paddingVertical: 16 }}>
+                <Text style={{ color: c.link, fontSize: 14, fontWeight: '600' }}>I already have a code</Text>
+              </Pressable>
             </>
           ) : null}
 
           {step === 'code' ? (
             <>
-              <LightField label="6-digit code" keyboardType="number-pad" maxLength={6} {...AUTOFILL.oneTimeCode}
-                value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ''))} placeholder="Enter the 6-digit code"
-                returnKeyType="go" onSubmitEditing={() => { if (code.length === 6) void verifyCode(); }} />
-              <LightButton title="Verify code" onPress={verifyCode} loading={busy} disabled={code.length !== 6} style={{ marginTop: 28 }} />
+              <LightField label="6-digit code" keyboardType="number-pad" {...AUTOFILL.oneTimeCode}
+                value={code} onChangeText={(v) => setCode(onlyCodeDigits(v))} placeholder="Enter the 6-digit code"
+                returnKeyType="go" onSubmitEditing={() => { if (code.length === CODE_LENGTH) void verifyCode(); }} />
+              <LightButton title="Verify code" onPress={verifyCode} loading={busy} disabled={code.length !== CODE_LENGTH} style={{ marginTop: 28 }} />
               <Pressable accessibilityRole="button" onPress={sendCode} disabled={busy || cooldown > 0} style={{ alignItems: 'center', paddingVertical: 16 }}>
                 <Text style={{ color: c.textSecondary, fontSize: 14 }}>
                   Didn&apos;t get it? <Text style={{ color: cooldown ? c.placeholder : c.link, fontWeight: '600' }}>{cooldown ? `Resend in ${cooldown}s` : 'Send a new code'}</Text>
                 </Text>
               </Pressable>
-              <Text style={s.hint}>Check your spam folder if it does not arrive within a minute.</Text>
-              {__DEV__ ? <Text style={s.hint}>Development: with EMAIL_PROVIDER=console the code is printed in the API server&apos;s terminal.</Text> : null}
+              <Text style={s.hint}>Nothing after a minute? Check your spam folder, and that this is the email you signed up with.</Text>
             </>
           ) : null}
 
@@ -117,6 +136,8 @@ export default function ForgotPassword({ initialEmail = '', onBack }: { initialE
               <LightButton title="Reset password & sign in" onPress={resetPassword} loading={busy} disabled={!password || !confirm} style={{ marginTop: 8 }} />
             </View>
           ) : null}
+
+          {step === 'done' ? <LightButton title="Go to sign in" onPress={onBack} style={{ marginTop: 8 }} /> : null}
         </KeyboardAwareScrollView>
     </Screen>
   );

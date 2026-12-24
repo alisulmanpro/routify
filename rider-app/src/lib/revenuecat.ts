@@ -4,7 +4,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import Purchases, {
   INTRO_ELIGIBILITY_STATUS, LOG_LEVEL, PURCHASES_ERROR_CODE, type CustomerInfo, type PurchasesError, type PurchasesPackage, type PurchasesStoreProduct,
 } from 'react-native-purchases';
-import { post } from './api';
+import { ApiRequestError, errorText, post } from './api';
 import type { SubscriptionInfo } from './types';
 
 /**
@@ -138,7 +138,8 @@ export const isCancelled = (err: unknown) => isPurchasesError(err) && (err.code 
 
 /** Turns RevenueCat / store errors into a sentence a rider can act on. */
 export function purchaseErrorMessage(err: unknown): string {
-  if (!isPurchasesError(err)) return err instanceof Error ? err.message : 'Something went wrong with the store. Please try again.';
+  // An API error also has a code: it is told apart first, so its own message is kept.
+  if (err instanceof ApiRequestError || !isPurchasesError(err)) return errorText(err, 'Something went wrong with the store. Please try again.');
   switch (err.code) {
     case PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR: return 'Purchase cancelled.';
     case PURCHASES_ERROR_CODE.NETWORK_ERROR: return 'No connection to the store. Check your internet and try again.';
@@ -147,6 +148,6 @@ export function purchaseErrorMessage(err: unknown): string {
     case PURCHASES_ERROR_CODE.PURCHASE_NOT_ALLOWED_ERROR: return 'Purchases are not allowed on this device or account.';
     case PURCHASES_ERROR_CODE.STORE_PROBLEM_ERROR: return 'The store had a problem. Please try again in a moment.';
     case PURCHASES_ERROR_CODE.RECEIPT_ALREADY_IN_USE_ERROR: return 'This purchase belongs to another Routify account. Sign in with that account to use it.';
-    default: return err.message || 'Something went wrong with the store. Please try again.';
+    default: return 'Something went wrong with the store. Please try again.';
   }
 }

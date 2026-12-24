@@ -10,15 +10,15 @@ export type PhotoLine = { id: string; text: string; box: Box };
 
 type Frame = { boundingCenterX: number; boundingCenterY: number; width: number; height: number };
 type Element = { elementText: string; elementFrame: Frame };
-type Recognized = { blocks: { lines: { lineText: string; lineFrame: Frame; elements?: Element[] }[] }[] };
+export type Recognized = { blocks: { lines: { lineText: string; lineFrame: Frame; elements?: Element[] }[] }[] };
 
 // The recogniser's x/y differ between Android and iOS; the centre and size are the same on both.
 const toBox = (f: Frame): Box => ({ left: f.boundingCenterX - f.width / 2, top: f.boundingCenterY - f.height / 2, width: f.width, height: f.height });
 
-/** Every line of text worth showing (at least 2 letters or digits), in reading order: top to bottom, then left to right. */
-export function photoLines(result: Recognized): PhotoLine[] {
+/** Every line of text worth showing (at least `min` letters or digits), in reading order: top to bottom, then left to right. */
+export function photoLines(result: Recognized, min = 2): PhotoLine[] {
   const lines = result.blocks.flatMap((block) => block.lines)
-    .filter((line) => (line.lineText.match(/[\p{L}\p{N}]/gu) ?? []).length >= 2 && line.lineFrame.width > 0 && line.lineFrame.height > 0)
+    .filter((line) => (line.lineText.match(/[\p{L}\p{N}]/gu) ?? []).length >= min && line.lineFrame.width > 0 && line.lineFrame.height > 0)
     .map((line) => ({ text: line.lineText.trim(), box: toBox(line.lineFrame) }));
   return byReadingOrder(lines).map((line, i) => ({ id: String(i), ...line }));
 }

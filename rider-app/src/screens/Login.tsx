@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from '../components/KeyboardAware';
 import { useAuth } from '../lib/auth';
-import { ApiRequestError, API_URL } from '../lib/api';
+import { errorText } from '../lib/api';
 import { StatusBar } from 'expo-status-bar';
 import { Screen } from '../components/Kit';
 import { GoogleSignIn } from '../components/GoogleSignIn';
@@ -22,7 +22,7 @@ export default function Login({ onGoRegister, onForgot }: { onGoRegister: () => 
     try {
       await login(email.trim(), password);
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : err instanceof TypeError ? `Could not connect to ${API_URL}. Check that the backend is running and reachable from this device.` : 'Could not sign in');
+      setError(errorText(err, 'Could not sign in. Please try again.'));
     } finally {
       setBusy(false);
     }

@@ -4,6 +4,7 @@ import { resolveApiUrl } from './config';
 import { secureDelete, secureGet, secureSet } from './secureStorage';
 import { cacheDirectory, copyAsync, deleteAsync, FileSystemUploadType, uploadAsync } from 'expo-file-system/legacy';
 import { recordRequest } from './sentry';
+import { OFFLINE_TEXT, riderMessage, TIMEOUT_TEXT } from './userErrors';
 
 // Release builds need an https address (lib/config.ts); ConfigGate shows a message when it is missing or wrong.
 const resolvedApiUrl = resolveApiUrl(process.env.EXPO_PUBLIC_API_URL, __DEV__);
@@ -11,12 +12,15 @@ export const API_URL = resolvedApiUrl.url;
 export const API_URL_PROBLEM = resolvedApiUrl.problem;
 
 export type ApiErrorShape = { code: string; message: string; details?: unknown[] };
+/** An error answer of the server. `message` is what the rider reads (see userErrors.ts); `serverMessage` is the server's own text. */
 export class ApiRequestError extends Error {
   code: string;
+  serverMessage: string;
   status: number;
   details?: unknown[];
   constructor(status: number, error: ApiErrorShape) {
-    super(error.message);
+    super(riderMessage(status, error));
+    this.serverMessage = error.message;
     this.code = error.code;
     this.status = status;
     this.details = error.details;
@@ -34,6 +38,13 @@ export class NetworkError extends TypeError {
     this.name = 'NetworkError';
     this.timedOut = timedOut;
   }
+}
+
+/** What to show the rider for any failed action: the server's answer, the connection problem, or else `fallback`. */
+export function errorText(err: unknown, fallback: string): string {
+  if (err instanceof ApiRequestError) return err.message;
+  if (err instanceof NetworkError) return err.timedOut ? TIMEOUT_TEXT : OFFLINE_TEXT;
+  return fallback;
 }
 
 /** The caller cancelled the request (e.g. a newer search replaced it). Not an error to show, never retried. */

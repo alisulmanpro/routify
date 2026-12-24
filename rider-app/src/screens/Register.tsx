@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from '../components/KeyboardAware';
 import { useAuth } from '../lib/auth';
-import { ApiRequestError, API_URL, get, post } from '../lib/api';
+import { ApiRequestError, errorText, get, post } from '../lib/api';
 import type { PublicConfig } from '../lib/types';
 import { StatusBar } from 'expo-status-bar';
 import { Screen } from '../components/Kit';
@@ -11,9 +11,6 @@ import { LightBrand, LightButton, LightError, LightField } from '../components/L
 import { AUTOFILL } from '../lib/inputs';
 import { CODE_LENGTH, RESEND_SECONDS, detailsProblem, onlyCodeDigits, passwordProblem, stepAfterDetails, stepBefore, type SignupStartResult, type SignupStep } from '../lib/signupFlow';
 import { light as c } from '../lib/theme';
-
-const errorText = (err: unknown, fallback: string) =>
-  err instanceof ApiRequestError ? err.message : err instanceof TypeError ? `Could not connect to ${API_URL}. Check your internet connection.` : fallback;
 
 /** Name + email → 6-digit code emailed to the rider → password. When the server needs no code the middle step is skipped. */
 export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
@@ -135,7 +132,6 @@ export default function Register({ onGoLogin }: { onGoLogin: () => void }) {
                 </Text>
               </Pressable>
               <Text style={s.hint}>Check your spam folder if it does not arrive within a minute.</Text>
-              {__DEV__ ? <Text style={s.hint}>Development: with EMAIL_PROVIDER=console and SIGNUP_EMAIL_VERIFICATION=on the code is printed in the API server&apos;s terminal.</Text> : null}
             </>
           ) : null}
 

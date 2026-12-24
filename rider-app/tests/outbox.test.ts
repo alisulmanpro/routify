@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FallbackStore, MemoryStore, Outbox, backoffMs, describeRejection, refusedIndexes, type OutboxItem, type SendOutcome } from '../src/lib/outbox/core';
+import { FallbackStore, MemoryStore, Outbox, backoffMs, refusedIndexes, type OutboxItem, type SendOutcome } from '../src/lib/outbox/core';
 
 let seq = 0;
 const ids = () => { seq += 1; return { id: `item-${seq}`, key: `key-${seq}` }; };
@@ -188,10 +188,20 @@ test('refused batch: named stops come from index or from a validation path; none
   assert.deepEqual([...refusedIndexes([{ index: 9 }], 2)], []);
 });
 
-test('a rejection names the refused field when the server gives one', () => {
-  assert.equal(describeRejection('Validation failed', [{ location: 'body', path: 'items.1.location.latitude', message: 'Input should be a valid number' }]),
-    'Validation failed (location.latitude: Input should be a valid number)');
-  assert.equal(describeRejection('Validation failed', [{ path: 'items', message: 'Required' }]), 'Validation failed (items: Required)');
-  assert.equal(describeRejection('Validation failed', undefined), 'Validation failed');
-  assert.equal(describeRejection('Conflict', [{ index: 0, code: 'DUPLICATE' }]), 'Conflict');
+test('a note changed while the stop is still on the phone is what gets sent; after that the server id is known', async () => {
+  const store = new MemoryStore();
+  const server = fakeServer();
+  let clock = 0;
+  server.offline = true;
+  const outbox = new Outbox(store, server.send, () => clock);
+  const item = await outbox.enqueue('create', 's1', { note: 'old' }, ids());
+  await outbox.flush();
+  assert.equal(await outbox.amend(item.id, { note: 'new' }), true);
+  assert.equal(store.rows.get(item.id)?.payload.note, 'new', 'kept over a restart');
+  server.offline = false;
+  clock += backoffMs(1);
+  await outbox.flush();
+  assert.equal(server.received[0].payload.note, 'new');
+  assert.equal(await outbox.amend(item.id, { note: 'late' }), false);
+  assert.equal(outbox.sentAs(item.id), `srv-${item.key}`);
 });

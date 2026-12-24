@@ -26,6 +26,11 @@ export function onlyCodeDigits(text: string): string {
   return text.replace(/\D/g, '').slice(0, CODE_LENGTH);
 }
 
+/** The code of a password reset ran out, was used or was guessed wrong too often: the rider needs a new one. */
+export const isDeadResetCode = (err: unknown) => (err as { code?: unknown } | null)?.code === 'INVALID_RESET_CODE';
+
+export const isEmail = (email: string) => EMAIL.test(email.trim());
+
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /** What is wrong with the first page, in words for the rider; null when it can be sent. */
