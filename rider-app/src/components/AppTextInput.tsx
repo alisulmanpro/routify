@@ -4,14 +4,14 @@ import { createIdleDismiss, IDLE_DISMISS_MS, type IdleDismiss } from '../lib/idl
 
 export type AppTextInputProps = TextInputProps & {
   /**
-   * Close the keyboard after this many ms without a keystroke. Defaults to 3000 (client requirement). Pass `false`
+   * Close the keyboard after this many ms without a keystroke. Defaults to 15000 (client requirement). Pass `false`
    * for a box where the keyboard must stay open.
    */
   idleDismissMs?: number | false;
 };
 
 /**
- * The app's TextInput. Use this instead of React Native's TextInput everywhere: it closes the keyboard after 3 seconds without
+ * The app's TextInput. Use this instead of React Native's TextInput everywhere: it closes the keyboard after 15 seconds without
  * a keystroke, counted from the moment the box is focused (a rider who taps a box and does nothing no longer keeps the
  * keyboard up). The countdown restarts on every keystroke and stops on blur or
  * unmount, so it never closes the keyboard for a box that is no longer focused.

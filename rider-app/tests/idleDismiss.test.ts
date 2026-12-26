@@ -18,12 +18,12 @@ function fakeTimers() {
   };
 }
 
-test('the keyboard closes 3 seconds after the last keystroke', () => {
+test('the keyboard closes 15 seconds after the last keystroke', () => {
   const clock = fakeTimers();
   let closed = 0;
   const idle = createIdleDismiss(IDLE_DISMISS_MS, () => closed++, clock.timers);
   idle.touch();
-  clock.advance(2999);
+  clock.advance(14999);
   assert.equal(closed, 0);
   clock.advance(1);
   assert.equal(closed, 1);
