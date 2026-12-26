@@ -1,11 +1,11 @@
 /**
- * Closes the keyboard once the rider stops typing (client requirement: 3 seconds without a keystroke).
+ * Closes the keyboard once the rider stops typing (client requirement: 15 seconds without a keystroke).
  *
  * Pure timer logic with no React Native import, so it runs in the node test suite. `AppTextInput` wires it to a
  * TextInput: every keystroke calls `touch()` (restarts the countdown), blur and unmount call `cancel()`.
  * Focusing a box without typing does not start the countdown, so a rider who taps a box and reads is not interrupted.
  */
-export const IDLE_DISMISS_MS = 3000;
+export const IDLE_DISMISS_MS = 15000;
 
 type Timers = {
   set: (fn: () => void, ms: number) => unknown;
