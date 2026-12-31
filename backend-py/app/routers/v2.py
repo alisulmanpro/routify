@@ -89,7 +89,7 @@ async def route_changes(request: Request):
 
 
 class EventBody(Schema):
-    type: Literal["arrive", "deliver", "fail"]
+    type: Literal["arrive", "deliver", "fail", "undo"]
     reason: Literal["customer_unavailable", "customer_refused", "wrong_address", "phone_unreachable", "business_closed", "other"] | None = None
     note: Text(1000) | None = None
     # deliver: also when earlier stops are still open (the rider confirmed).
@@ -99,8 +99,6 @@ class EventBody(Schema):
 
     @model_validator(mode="after")
     def fail_needs_reason(self):
-        if self.type == "fail" and not self.reason:
-            raise ValueError("reason: Required when type is fail")
         if self.type == "fail" and self.reason == "other" and not self.note:
             raise ValueError("note: Describe what happened when the reason is other")
         return self
@@ -108,7 +106,7 @@ class EventBody(Schema):
 
 @router.post("/stops/{id}/events")
 async def stop_event(request: Request):
-    """arrive / deliver / fail. Needs an Idempotency-Key; returns the stop and the route's progress."""
+    """arrive / deliver / fail / undo. A fail without a reason (the rider turned the question off) is "other". Needs an Idempotency-Key; returns the stop and the route's progress."""
     actor = await authenticate(request, "rider")
     valid = await validate(request, params=IdParams, body=EventBody)
     stop_id, body = valid["params"].id, valid["body"]

@@ -14,7 +14,7 @@ from ..ids import new_id
 from ..logger import log
 from . import geocoding_service as geocoding
 from . import jobs, optimizer
-from .geo import haversine_km, normalize_address
+from .geo import haversine_km, in_polygon, normalize_address
 from .serializers import clean_delivery_address, serialize_delivery
 from .settings_service import get_settings
 
@@ -73,8 +73,10 @@ async def serialize_route(route: Any) -> dict:
 
 def _serialize_route(route: Any, stop_rows: list[Any], by_id: dict[str, Any]) -> dict:
     mine = [s for s in stop_rows if s.deliveryId in by_id and by_id[s.deliveryId].routeId == route.id]
+    added = {did: i + 1 for i, did in enumerate(sorted((s.deliveryId for s in mine), key=lambda did: (by_id[did].createdAt, did)))}
     stops = [
-        {"order": i + 1, "legDistanceKm": s.legDistanceKm, "legDurationMin": s.legDurationMin, "delivery": serialize_delivery(by_id[s.deliveryId])}
+        {"order": i + 1, "legDistanceKm": s.legDistanceKm, "legDurationMin": s.legDurationMin, "delivery": serialize_delivery(by_id[s.deliveryId]),
+         "addedNo": added[s.deliveryId], "loadNumber": by_id[s.deliveryId].loadNumber}
         for i, s in enumerate(mine)
     ]
     done = sum(1 for s in stops if s["delivery"]["status"] not in OPEN)
@@ -256,7 +258,10 @@ async def build(actor: dict, *, preference: str | None = None, origin: dict | No
                 date: str | None = None, name: str | None = None) -> dict:
     _require_rider(actor)
     date = date or today_key()
-    await _assert_no_active_route(db, actor, date)
+    # Chosen stops never include an underway route's, so another route can be planned beside it (only start() is limited
+    # to one). Without a choice the whole day is replanned, which the underway route does not allow.
+    if not delivery_ids:
+        await _assert_no_active_route(db, actor, date)
 
     where: dict[str, Any] = {"riderId": actor["id"], "status": "pending"}
     if delivery_ids:
@@ -288,7 +293,8 @@ async def build(actor: dict, *, preference: str | None = None, origin: dict | No
 
     async with transaction() as tx:
         await lock_rider(tx, actor["id"])
-        await _assert_no_active_route(tx, actor, date)
+        if not delivery_ids:
+            await _assert_no_active_route(tx, actor, date)
         if released:
             await _release_planned(tx, released)
         # The stops must still be free: a parallel build or a delete may have taken some while this one was planned.
@@ -400,6 +406,59 @@ async def optimize(actor: dict, route_id: str, origin: dict | None = None) -> di
     finished_rows = [{"deliveryId": d.id, "order": i + 1, "legDistanceKm": keep[d.id].legDistanceKm, "legDurationMin": keep[d.id].legDurationMin}
                      for i, d in enumerate(finished)]
     data: dict[str, Any] = {"distanceKm": distance_km, "durationMin": duration_min, "optimization": optimization}
+    if origin:
+        data |= {"originLatitude": origin["latitude"], "originLongitude": origin["longitude"]}
+    async with transaction() as tx:
+        await _lock_route(tx, actor, route.id, list(by_id), ("planned", "active"))
+        await tx.routestop.delete_many(where={"routeId": route.id})
+        await tx.routestop.create_many(data=[{"routeId": route.id, **s} for s in finished_rows + stops])
+        await _assign_stops(tx, route.id, actor["id"], finished_rows + stops)
+        route = await tx.route.update(where={"id": route.id}, data=data)
+    return await serialize_route(route)
+
+
+async def optimize_areas(actor: dict, route_id: str, areas: list[list[dict]], origin: dict | None = None) -> dict:
+    """Orders the open stops area by area, in the order the rider drew the areas: each area is optimised on its own,
+    starting where the one before ended. Stops in no area (or not on the map) come last."""
+    _require_rider(actor)
+    route = await _find_mine(actor, route_id)
+    if route.status not in ("planned", "active"):
+        raise conflict("Only planned or active routes can be optimised", "INVALID_STATE")
+    stop_rows = sorted(await db.routestop.find_many(where={"routeId": route.id}), key=lambda s: s.order)
+    on_route = await db.delivery.find_many(where={"riderId": actor["id"], "routeId": route.id, "id": {"in": [s.deliveryId for s in stop_rows]}})
+    by_id = {d.id: d for d in on_route}
+    finished = [by_id[s.deliveryId] for s in stop_rows if s.deliveryId in by_id and str(by_id[s.deliveryId].status) not in OPEN]
+    open_stops = [by_id[s.deliveryId] for s in stop_rows if s.deliveryId in by_id and str(by_id[s.deliveryId].status) in OPEN]
+    start_point = origin or _origin(route)
+    open_stops = await _refresh_delivery_geocodes(open_stops, area=await service_area_for(actor, start_point))
+
+    groups: list[list[Any]] = [[] for _ in areas]
+    rest: list[Any] = []
+    for d in open_stops:
+        hit = next((i for i, polygon in enumerate(areas) if d.addressGeocoded and in_polygon(d.addressLatitude, d.addressLongitude, polygon)), None)
+        (rest if hit is None else groups[hit]).append(d)
+    if not any(groups):
+        raise unprocessable("None of your stops are inside the areas you drew", "NO_STOPS_IN_AREA")
+
+    settings = await get_settings()
+    stops: list[dict] = []
+    distance_km, duration_min, optimization = 0.0, 0.0, "road"
+    here = start_point
+    for group in [g for g in [*groups, rest] if g]:
+        planned, km, minutes, how = await _plan(group, here, str(route.preference), settings, first_order=len(finished) + len(stops) + 1)
+        stops += planned
+        distance_km += km
+        duration_min += minutes
+        if how != "road":
+            optimization = how
+        last = next((by_id[s["deliveryId"]] for s in reversed(planned) if by_id[s["deliveryId"]].addressLatitude is not None), None)
+        if last:
+            here = {"latitude": last.addressLatitude, "longitude": last.addressLongitude}
+
+    keep = {s.deliveryId: s for s in stop_rows}
+    finished_rows = [{"deliveryId": d.id, "order": i + 1, "legDistanceKm": keep[d.id].legDistanceKm, "legDurationMin": keep[d.id].legDurationMin}
+                     for i, d in enumerate(finished)]
+    data: dict[str, Any] = {"distanceKm": round2(distance_km), "durationMin": duration_min, "optimization": optimization}
     if origin:
         data |= {"originLatitude": origin["latitude"], "originLongitude": origin["longitude"]}
     async with transaction() as tx:
@@ -538,6 +597,12 @@ async def _stop_counts(route_ids: list[str]) -> dict[str, dict[str, int]]:
     return out
 
 
+_LOAD_NUMBERS_SQL = """
+UPDATE "deliveries" SET "loadNumber" = "stopOrder", "updatedAt" = timezone('utc', now())
+WHERE "routeId" = $1
+"""
+
+
 async def start(actor: dict, route_id: str) -> dict:
     _require_rider(actor)
     async with transaction() as tx:
@@ -555,6 +620,8 @@ async def start(actor: dict, route_id: str) -> dict:
                 route = await tx.route.update(where={"id": route.id}, data={"status": "active", "startedAt": now()})
             except UniqueViolationError:
                 raise conflict("You already have an active route", "ROUTE_ACTIVE") from None
+            # The number written on each parcel while loading: the order at the start, kept when the route is re-ordered.
+            await tx.execute_raw(_LOAD_NUMBERS_SQL, route.id)
     return await serialize_route(route)
 
 
@@ -603,8 +670,6 @@ async def carry_missed(actor: dict, route_id: str, date: str, origin: dict | Non
     route = await _find_mine(actor, route_id)
     if route.status != "completed":
         raise conflict("Complete the route first", "INVALID_STATE")
-    # Checked before anything moves, so the stops are never left without a route.
-    await _assert_no_active_route(db, actor, date)
     return await carry_over(actor, date, origin=origin, route_id=route.id)
 
 

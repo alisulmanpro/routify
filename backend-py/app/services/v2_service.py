@@ -56,6 +56,7 @@ def light_stop(row: dict) -> dict:
             "approximate": bool(row["addressApproximate"]), "geocodeStatus": row["geocodeStatus"] or "pending", "postalCode": row["postalCode"] or None,
         },
         "legDistanceKm": row.get("legDistanceKm") or 0, "legDurationMin": row.get("legDurationMin") or 0,
+        "addedNo": row.get("addedNo"), "loadNumber": row.get("loadNumber"),
         "failureReason": row["failureReason"], "deliveredAt": _ts(row["deliveredAt"]), "failedAt": _ts(row["failedAt"]),
     }
 
@@ -68,6 +69,7 @@ def light_stop_of(d: Any, *, order: int | None = None) -> dict:
         "addressLatitude": d.addressLatitude, "addressLongitude": d.addressLongitude, "addressGeocoded": d.addressGeocoded,
         "addressApproximate": d.addressApproximate, "geocodeStatus": str(d.geocodeStatus) if d.geocodeStatus else None, "postalCode": d.postalCode,
         "failureReason": str(d.failureReason) if d.failureReason else None, "deliveredAt": d.deliveredAt, "failedAt": d.failedAt,
+        "loadNumber": d.loadNumber,
     })
 
 
@@ -77,7 +79,7 @@ SELECT * FROM (
   SELECT d."id", (row_number() OVER (ORDER BY s."order", d."id"))::int AS "order", d."status"::text AS "status", d."trackingId",
          d."customerName", d."addressRaw", d."addressNormalized", d."addressLatitude", d."addressLongitude", d."addressGeocoded",
          d."addressApproximate", d."geocodeStatus"::text AS "geocodeStatus", d."postalCode", d."payment", s."legDistanceKm",
-         s."legDurationMin", d."failureReason"::text AS "failureReason", d."deliveredAt", d."failedAt", d."updatedAt"
+         s."legDurationMin", (row_number() OVER (ORDER BY d."createdAt", d."id"))::int AS "addedNo", d."loadNumber", d."failureReason"::text AS "failureReason", d."deliveredAt", d."failedAt", d."updatedAt"
   FROM "route_stops" AS s JOIN "deliveries" AS d ON d."id" = s."deliveryId" AND d."routeId" = s."routeId"
   WHERE s."routeId" = $1
 ) AS stops
@@ -242,7 +244,7 @@ async def home(actor: dict, date: str) -> dict:
 
 async def stop_event(actor: dict, stop_id: str, kind: str, *, reason: str | None = None, note: str | None = None, allow_skip: bool = False,
                      at: datetime | None = None, idempotency_key: str | None = None) -> dict:
-    """arrive / deliver / fail in one call; every one is recorded in stop_events.
+    """arrive / deliver / fail / undo (a delivered or failed stop back to pending) in one call; every one is recorded in stop_events.
 
     - Deliver and fail on a stop not yet arrived at record the arrival first.
     - Repeating an event the stop already went through changes nothing (outcome no_change).
@@ -253,7 +255,7 @@ async def stop_event(actor: dict, stop_id: str, kind: str, *, reason: str | None
     at = event_time(at)
     stop = await deliveries.find_visible(actor, stop_id)
     status = str(stop.status)
-    target = {"arrive": "in_progress", "deliver": "delivered", "fail": "failed"}[kind]
+    target = {"arrive": "in_progress", "deliver": "delivered", "fail": "failed", "undo": "pending"}[kind]
 
     async def log(outcome: str, to_status: str, event: str = kind) -> None:
         await record_event(stop, event, outcome, to_status, at=at, source="v2", reason=reason if event == "fail" else None, note=note,
@@ -262,8 +264,11 @@ async def stop_event(actor: dict, stop_id: str, kind: str, *, reason: str | None
     try:
         if stop.lastEventAt and at < stop.lastEventAt:
             await log("superseded", status)
-        elif status == target or (kind == "arrive" and status in ("delivered", "failed")):
+        elif status == target or (kind == "arrive" and status in ("delivered", "failed")) or (kind == "undo" and status not in ("delivered", "failed")):
             await log("no_change", status)
+        elif kind == "undo":
+            await _undo_outcome(actor, stop, at)
+            await log("applied", target)
         elif status in ("delivered", "failed"):
             await _switch_outcome(stop, kind, at, reason, note)
             await log("applied", target)
@@ -282,6 +287,22 @@ async def stop_event(actor: dict, stop_id: str, kind: str, *, reason: str | None
         raise
     stop = await deliveries.find_visible(actor, stop_id)
     return {"stop": light_stop_of(stop), "route": await route_summary(stop.routeId)}
+
+
+async def _undo_outcome(actor: dict, stop: Any, at: datetime) -> None:
+    """A delivered or failed stop goes back to pending. A route that had finished is underway again."""
+    async with transaction() as tx:
+        await lock_rider(tx, actor["id"])
+        route = await tx.route.find_unique(where={"id": stop.routeId}) if stop.routeId else None
+        if route and str(route.status) == "completed":
+            if await tx.route.find_first(where={"riderId": actor["id"], "status": "active"}):
+                raise conflict("Finish your current route first", "ROUTE_ACTIVE")
+            await tx.route.update(where={"id": route.id}, data={"status": "active", "completedAt": None})
+        count = await tx.delivery.update_many(where={"id": stop.id, "version": stop.version}, data={
+            "status": "pending", "arrivedAt": None, "deliveredAt": None, "failedAt": None, "failureReason": None, "failureNote": None,
+            "lastEventAt": at, "version": {"increment": 1}})
+        if not count:
+            raise conflict("This record was changed by someone else. Refresh and try again.")
 
 
 async def _switch_outcome(stop: Any, kind: str, at: datetime, reason: str | None, note: str | None) -> None:
