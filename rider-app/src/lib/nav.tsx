@@ -19,6 +19,7 @@ export type ScreenParams = {
   LiveNavigation: undefined;
   DeliveryDetail: { id: string; step?: 'proof' | 'fail' };
   RouteComplete: { routeId: string };
+  AreaPicker: { routeId: string };
   History: undefined;
   Reports: undefined;
   SubscriptionScreen: undefined;
@@ -30,7 +31,7 @@ export type ScreenName = keyof ScreenParams;
 /** Every screen name, checked against ScreenParams in both directions: a missing or extra screen is a compile error. */
 export const SCREEN_NAMES = Object.keys({
   Dashboard: true, RouteMapScreen: true, NewRoute: true, RouteDetail: true, AddStops: true, RoutePreview: true, LiveNavigation: true,
-  DeliveryDetail: true, RouteComplete: true, History: true, Reports: true, SubscriptionScreen: true, Paywall: true, Account: true,
+  DeliveryDetail: true, RouteComplete: true, AreaPicker: true, History: true, Reports: true, SubscriptionScreen: true, Paywall: true, Account: true,
 } satisfies Record<ScreenName, true>) as ScreenName[];
 /** The arguments after the screen name: required when the screen has required params, optional when it has none. */
 type ParamsArg<K extends ScreenName> = undefined extends ScreenParams[K] ? [params?: ScreenParams[K]] : [params: ScreenParams[K]];

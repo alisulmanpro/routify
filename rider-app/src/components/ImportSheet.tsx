@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -17,6 +17,7 @@ import type { PhotoStop } from '../lib/scan/photoStops';
 import type { NewStop } from '../lib/v2api';
 import type { Delivery, ImportDraft } from '../lib/types';
 import { light as c, lightRadius as lr } from '../lib/theme';
+import { getPrefs, setPrefs, usePrefs } from '../lib/prefs';
 
 type Point = { latitude: number; longitude: number };
 
@@ -170,7 +171,7 @@ function ImportBody({ date, stops, near, eircodes, onClose, onImported }: Omit<P
     } catch { setError('Could not open your photos. Please try again.'); }
   };
   const addPicked = async (found: (PhotoStop & { on: boolean })[]) => {
-    const items = found.filter((stop) => stop.on).map((stop, index) => ({ index, address: stop.address, parcel: '', note: stop.note }));
+    const items = found.filter((stop) => stop.on).map((stop, index) => ({ index, address: stop.address, parcel: '', note: getPrefs().copyComments ? stop.note : '' }));
     try { await addRows(items); } catch (err) {
       setError(errorText(err, 'Could not add these stops. Please try again.'));
       setPhase({ kind: 'confirm', found });
@@ -320,6 +321,8 @@ function PictureStops({ found, error, bottom, onChange, onBack, onAdd }: {
   onChange: (found: (PhotoStop & { on: boolean })[]) => void; onBack: () => void; onAdd: () => void;
 }) {
   const count = found.filter((stop) => stop.on).length;
+  const { copyComments } = usePrefs();
+  const hasNotes = found.some((stop) => stop.note);
   return (
     <>
       <FlatList data={found} keyExtractor={(_, i) => String(i)} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: bottom + 160 }}
@@ -327,6 +330,12 @@ function PictureStops({ found, error, bottom, onChange, onBack, onAdd }: {
           <Text style={s.section}>{found.length} stop{found.length === 1 ? '' : 's'} found</Text>
           <Text style={[s.body, { textAlign: 'left', marginBottom: 12 }]}>Compare with your screenshot and untick anything that is not a stop. The addresses are checked on the map next.</Text>
           <LightError text={error} />
+          {hasNotes ? (
+            <Pressable accessibilityRole="switch" accessibilityState={{ checked: copyComments }} onPress={() => setPrefs({ copyComments: !copyComments })} style={s.pictureRow}>
+              <Text style={{ flex: 1, color: c.text, fontSize: 16, fontWeight: '600' }}>Copy the comments too</Text>
+              <Switch value={copyComments} onValueChange={(v) => setPrefs({ copyComments: v })} trackColor={{ true: c.link, false: c.track }} thumbColor="#fff" />
+            </Pressable>
+          ) : null}
         </>}
         renderItem={({ item, index }) => (
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: item.on }} accessibilityLabel={item.address} style={[s.pictureRow, index > 0 && s.pictureDivider]}
@@ -334,7 +343,7 @@ function PictureStops({ found, error, bottom, onChange, onBack, onAdd }: {
             <Ionicons name={item.on ? 'checkbox' : 'square-outline'} size={24} color={item.on ? c.ink : c.placeholder} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: item.on ? c.text : c.textSecondary, fontSize: 16, lineHeight: 22 }}>{item.address}</Text>
-              <StopNote note={item.note} />
+              <StopNote note={copyComments ? item.note : ''} />
             </View>
           </Pressable>
         )} />

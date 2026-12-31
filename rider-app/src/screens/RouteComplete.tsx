@@ -1,24 +1,32 @@
 import { kmParts, usePrefs } from '../lib/prefs';
 import { memo, useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { Screen } from '../components/Kit';
 import { LightButton, LightError } from '../components/LightKit';
-import { ApiRequestError } from '../lib/api';
+import { ApiRequestError, post } from '../lib/api';
+import { reloadRoutes } from '../lib/queries';
+import { getRouteOrigin } from '../lib/location';
 import { fetchRoute } from '../lib/v2api';
 import { useAuth } from '../lib/auth';
-import { FAILURE_LABELS, stopCardText } from '../lib/format';
+import { FAILURE_LABELS, stopCardText, todayKey } from '../lib/format';
 import type { Delivery, Route, RouteStop } from '../lib/types';
 import { useFocusEffect } from '../lib/useFocusEffect';
 import { useNav } from '../lib/nav';
+import { submitStopEvent } from '../lib/outbox';
+import { lastFinished } from '../lib/routeStops';
 import { light as c } from '../lib/theme';
 
-/** Shown once the last stop of a route is delivered or failed (design_pref "Route complete"). */
+/**
+ * Shown once the last stop of a route is delivered or failed (design_pref "Route complete"), or the rider completed it
+ * with stops still open. Those are the missed stops: they can be moved to a new route, or the completion undone.
+ */
 export default function RouteComplete({ routeId }: { routeId: string }) {
   const { units } = usePrefs();
-  const { navigate, resetTab, switchTab } = useNav();
+  const { navigate, resetTab, resetTo, switchTab } = useNav();
+  const [busy, setBusy] = useState<'move' | 'undo' | 'last' | null>(null);
   const { user } = useAuth();
   const [route, setRoute] = useState<Route | null>(null);
   const [error, setError] = useState('');
@@ -32,17 +40,68 @@ export default function RouteComplete({ routeId }: { routeId: string }) {
   const home = () => { resetTab('home'); switchTab('home'); };
   const firstName = user?.fullName.split(' ')[0] || '';
   const failed = route ? route.stops.filter((stop) => stop.delivery.status === 'failed') : [];
+  const missed = route ? route.stops.filter((stop) => stop.delivery.status === 'pending' || stop.delivery.status === 'in_progress') : [];
   const minutes = route?.summary.routeMinutes ?? null;
   const openStop = useCallback((d: Delivery) => navigate('DeliveryDetail', { id: d.id }), [navigate]);
+
+  const undo = async () => {
+    setBusy('undo');
+    try {
+      await post(`/routes/${routeId}/reopen`);
+      reloadRoutes();
+      resetTo('RouteMapScreen', { routeId });
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : 'Could not undo. Check your connection and try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+  // The last tap finished the route by itself: taking it back puts the route underway again.
+  const last = route && !missed.length ? lastFinished(route) : null;
+  const undoLast = async () => {
+    if (!last) return;
+    setBusy('last');
+    try {
+      await submitStopEvent(last.delivery.id, { type: 'undo' }, `Undo · ${stopCardText(last.delivery).title}`);
+      reloadRoutes();
+      resetTo('RouteMapScreen', { routeId });
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : 'Could not undo. Check your connection and try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+  const move = async () => {
+    setBusy('move');
+    try {
+      const origin = await getRouteOrigin();
+      const res = await post<{ moved: number; route: Route | null }>(`/routes/${routeId}/carry-missed`, { date: todayKey(), ...(origin ? { origin } : {}) });
+      reloadRoutes();
+      if (res.data.route) { resetTo('RoutePreview', { routeId: res.data.route.id }); return; }
+      // Moved, but the new route could not be planned: they wait on Home to be planned.
+      Alert.alert('Stops moved', 'The missed stops are saved for today. Plan them from Home.');
+      home();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : 'Could not move the stops. Check your connection and try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
       <StatusBar style={c.statusBar} />
       <FlashList
-        data={failed}
+        data={[...missed, ...failed]}
         keyExtractor={(stop) => stop.delivery.id}
-        contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 56, paddingBottom: 120 }}
-        renderItem={({ item }) => <FailedRow stop={item} onOpen={openStop} />}
+        contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 56, paddingBottom: missed.length || last ? 210 : 120 }}
+        renderItem={({ item, index }) => (
+          <>
+            {index === 0 && missed.length ? <Text style={[s.sectionTitle, s.section]}>{missed.length === 1 ? 'Missed stop' : 'Missed stops'}</Text> : null}
+            {index === missed.length ? <Text style={[s.sectionTitle, s.section]}>{failed.length === 1 ? 'Failed stop' : 'Failed stops'}</Text> : null}
+            <ResultRow stop={item} onOpen={openStop} />
+          </>
+        )}
         ListHeaderComponent={<>
         <View style={s.badge}><Ionicons name="checkmark" size={56} color={c.success} /></View>
         <Text style={s.title}>Route complete!</Text>
@@ -54,6 +113,7 @@ export default function RouteComplete({ routeId }: { routeId: string }) {
             <View style={s.stats}>
               <Stat value={String(route.summary.delivered)} label="Delivered" color={c.success} />
               <Stat value={String(route.summary.failed)} label="Failed" color={route.summary.failed ? c.danger : c.text} />
+              {missed.length ? <Stat value={String(missed.length)} label="Missed" color={c.warning} /> : null}
               <Stat value={route.distanceKm > 0 ? kmParts(route.distanceKm, units)[0] : '—'} unit={route.distanceKm > 0 ? kmParts(route.distanceKm, units)[1] : undefined} label="Distance" />
               {minutes != null ? (
                 <View style={{ flex: 1, alignItems: 'center' }}>
@@ -64,28 +124,39 @@ export default function RouteComplete({ routeId }: { routeId: string }) {
                 </View>
               ) : <Stat value="—" label="Time" />}
             </View>
-
-            {/* The failed stops themselves are the list rows below. */}
-            {failed.length ? <Text style={[s.sectionTitle, s.section]}>{failed.length === 1 ? 'Failed stop' : 'Failed stops'}</Text> : null}
           </>
         ) : !error ? <ActivityIndicator color={c.ink} style={{ marginTop: 32 }} /> : null}
         </>}
       />
 
       <View style={s.footer}>
-        <LightButton title="Back to home" onPress={home} />
+        {missed.length ? (
+          <>
+            <LightButton title="Move missed stops to a new route" onPress={() => void move()} loading={busy === 'move'} disabled={!!busy} />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+              <LightButton title="Undo complete" variant="outline" onPress={() => void undo()} loading={busy === 'undo'} disabled={!!busy} style={{ flex: 1 }} />
+              <LightButton title="Home" variant="outline" onPress={home} disabled={!!busy} style={{ flex: 1 }} />
+            </View>
+          </>
+        ) : (
+          <>
+            <LightButton title="Back to home" onPress={home} disabled={!!busy} />
+            {last ? <LightButton title={`Undo last ${last.delivery.status} stop`} variant="outline" onPress={() => void undoLast()} loading={busy === 'last'} disabled={!!busy} style={{ marginTop: 10 }} /> : null}
+          </>
+        )}
       </View>
     </Screen>
   );
 }
 
-/** A failed stop: tap to open it. Memoised so long routes scroll smoothly. */
-const FailedRow = memo(function FailedRow({ stop, onOpen }: { stop: RouteStop; onOpen: (d: Delivery) => void }) {
+/** A missed or failed stop: tap to open it. Memoised so long routes scroll smoothly. */
+const ResultRow = memo(function ResultRow({ stop, onOpen }: { stop: RouteStop; onOpen: (d: Delivery) => void }) {
   const d = stop.delivery;
   const { title, address } = stopCardText(d);
+  const isFailed = d.status === 'failed';
   return (
     <Pressable accessibilityRole="button" onPress={() => onOpen(d)} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
-      <View style={s.num}><Text style={{ color: c.danger, fontSize: 16, fontWeight: '700' }}>{stop.order}</Text></View>
+      <View style={[s.num, !isFailed && { backgroundColor: c.warningBg }]}><Text style={{ color: isFailed ? c.danger : c.warning, fontSize: 16, fontWeight: '700' }}>{stop.order}</Text></View>
       <View style={{ flex: 1, marginLeft: 14, marginRight: 8 }}>
         <Text style={s.code} numberOfLines={1}>{title}</Text>
         {address ? <Text style={s.address} numberOfLines={2}>{address}</Text> : null}

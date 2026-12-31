@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { Screen } from '../components/Kit';
-import { LightError } from '../components/LightKit';
+import { LightButton, LightError } from '../components/LightKit';
 import GoogleRouteMap, { type MapStop } from '../components/GoogleRouteMap';
 import { get, ApiRequestError } from '../lib/api';
 import { fromDayKey, stopCardText, stopLabel, timeOnly } from '../lib/format';
@@ -31,7 +31,7 @@ export default function RouteDetail({ id }: { id: string }) {
     return stops.flatMap((stop, i) => {
       const { latitude, longitude } = stop.delivery.address;
       if (latitude == null || longitude == null) return [];
-      const kind: MapStop['kind'] = stop.delivery.status === 'failed' ? 'failed' : i === stops.length - 1 ? 'last' : 'done';
+      const kind: MapStop['kind'] = stop.delivery.status === 'failed' ? 'failed' : stop.delivery.status !== 'delivered' ? 'upcoming' : i === stops.length - 1 ? 'last' : 'done';
       return [{ latitude, longitude, id: stop.delivery.id, label: String(stop.order), title: `${stop.order}. ${stopLabel(stop.delivery)}`, kind }];
     });
   }, [route]);
@@ -75,6 +75,11 @@ export default function RouteDetail({ id }: { id: string }) {
                 <Text style={s.statLabel}>Time</Text>
               </View>
             </View>
+
+            {route.summary.pending ? (
+              <LightButton title={`${route.summary.pending} missed stop${route.summary.pending === 1 ? '' : 's'}: move or undo`} variant="outline"
+                onPress={() => navigate('RouteComplete', { routeId: route.id })} style={{ marginTop: 16 }} />
+            ) : null}
 
             <Text style={s.section}>Stops</Text>
             {route.stops.map((stop, i) => {

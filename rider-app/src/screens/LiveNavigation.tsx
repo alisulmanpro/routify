@@ -20,6 +20,8 @@ import { useFocusEffect } from '../lib/useFocusEffect';
 import { useNav } from '../lib/nav';
 import { fetchCurrentRoute } from '../lib/v2api';
 import { light as c } from '../lib/theme';
+import { submitStopEvent } from '../lib/outbox';
+import { lastFinished, stopId } from '../lib/routeStops';
 
 type Step = { distance: number; duration: number; name: string; maneuver: { type: string; modifier?: string } };
 type Guidance = { key: string; path: Coordinates[]; km: number; min: number; steps: Step[] };
@@ -98,7 +100,8 @@ function useLivePosition() {
 // Turn-by-turn guidance to each stop in route order, inside the app.
 export default function LiveNavigation() {
   const { navigate, resetTo } = useNav();
-  const { units } = usePrefs();
+  const { units, stopIds } = usePrefs();
+  const [undoing, setUndoing] = useState(false);
   const { go: openDirections, sheet: navSheet } = useDirections();
   const insets = useSafeAreaInsets();
   const { position, anchor, heading, denied } = useLivePosition();
@@ -152,12 +155,26 @@ export default function LiveNavigation() {
     const at = coordsOf(stop);
     if (!at) return [];
     const kind: MapStop['kind'] = stop.delivery.id === current?.delivery.id ? 'current' : isOpen(stop) ? 'upcoming' : stop.delivery.status === 'failed' ? 'failed' : 'done';
-    return [{ ...at, id: stop.delivery.id, label: String(stop.order), title: `${stop.order}. ${stopLabel(stop.delivery)}`, kind }];
-  }), [route, current]);
+    return [{ ...at, id: stop.delivery.id, label: stopId(stop, stopIds, route!.stops), title: `${stopId(stop, stopIds, route!.stops)}. ${stopLabel(stop.delivery)}`, kind }];
+  }), [route, current, stopIds]);
 
   // Delivered and Failed open the same Proof of delivery / Failed delivery steps as the stop's own screen; finishing
   // the last stop there opens Route complete. Coming back here reloads the route.
   const finishStop = (step: 'proof' | 'fail') => { if (current) { setGuidance(null); navigate('DeliveryDetail', { id: current.delivery.id, step }); } };
+
+  const last = route ? lastFinished(route) : null;
+  const undoLast = async () => {
+    if (!last) return;
+    setUndoing(true);
+    try {
+      await submitStopEvent(last.delivery.id, { type: 'undo' }, `Undo · ${stopCardText(last.delivery).title}`);
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : 'Could not undo');
+    } finally {
+      setUndoing(false);
+    }
+  };
 
   if (loading) return <Screen style={{ backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}><StatusBar style={c.statusBar} /><ActivityIndicator color={c.ink} /></Screen>;
   if (!route || route.status !== 'active' || !current) {
@@ -190,7 +207,7 @@ export default function LiveNavigation() {
         <GoogleRouteMap light stops={mapStops} maxStops={25} position={position} path={live?.path ?? []} order={target ? [target] : []} follow={!!position} heading={heading} style={{ height: '100%' }} />
 
         <View style={[s.topRow, { top: insets.top > 0 ? 12 : 16 }]}>
-          <View style={s.pill}><Text style={s.pillText}>Stop {current.order} of {route.stops.length}</Text></View>
+          <View style={s.pill}><Text style={s.pillText}>Stop {stopId(current, stopIds, route.stops)} · {current.order} of {route.stops.length}</Text></View>
           {/* The route's stops and their status. */}
           <Pressable accessibilityRole="button" onPress={() => navigate('RoutePreview', { routeId: route.id })} hitSlop={8} style={s.round} accessibilityLabel="All stops">
             <Ionicons name="menu" size={26} color={c.text} />
@@ -246,6 +263,12 @@ export default function LiveNavigation() {
             <Text style={[s.resultText, { color: c.danger }]}>Failed</Text>
           </Pressable>
         </View>
+        {last ? (
+          <Pressable accessibilityRole="button" onPress={() => void undoLast()} disabled={undoing} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 }}>
+            <Ionicons name="arrow-undo" size={16} color={c.link} />
+            <Text style={{ color: c.link, fontSize: 15, fontWeight: '600' }} numberOfLines={1}>{undoing ? 'Undoing…' : `Undo ${last.delivery.status} stop ${stopId(last, stopIds, route.stops)}`}</Text>
+          </Pressable>
+        ) : null}
         {open[1] ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 }}>
             <Ionicons name="arrow-forward-circle-outline" size={16} color={c.placeholder} />

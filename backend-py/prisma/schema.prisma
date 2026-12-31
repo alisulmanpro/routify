@@ -240,6 +240,8 @@ model Delivery {
   routeId         String?        @db.VarChar(24)
   route           Route?         @relation(fields: [routeId], references: [id], onDelete: SetNull)
   stopOrder       Int?
+  /// The number on the parcel: the stop's place in the route when it was started (Stop ID, "Modern").
+  loadNumber      Int?
   arrivedAt       DateTime?
   deliveredAt     DateTime?
   failedAt        DateTime?

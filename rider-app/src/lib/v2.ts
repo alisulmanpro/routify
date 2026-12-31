@@ -8,6 +8,7 @@ export type V2Stop = {
   id: string; order: number | null; status: Delivery['status']; trackingId: string; customerName: string;
   address: Delivery['address']; legDistanceKm: number; legDurationMin: number;
   failureReason: FailureReason | null; deliveredAt: string | null; failedAt: string | null;
+  addedNo?: number | null; loadNumber?: number | null;
 };
 export type V2RouteSummary = Pick<Route, 'id' | 'status' | 'progress' | 'summary'> & { nextStopId: string | null };
 export type V2Route = V2RouteSummary & Pick<Route, 'name' | 'serviceDate' | 'preference' | 'optimization' | 'origin' | 'distanceKm' | 'durationMin'> & {
@@ -53,7 +54,7 @@ export function toRoute(route: V2Route, etag?: string | null): Route & { etag?: 
     origin: route.origin, distanceKm: route.distanceKm, durationMin: route.durationMin,
     startedAt: null, completedAt: null,
     stops: route.stops.map((stop, i) => ({
-      order: stop.order ?? i + 1, legDistanceKm: stop.legDistanceKm, legDurationMin: stop.legDurationMin,
+      order: stop.order ?? i + 1, addedNo: stop.addedNo ?? undefined, loadNumber: stop.loadNumber, legDistanceKm: stop.legDistanceKm, legDurationMin: stop.legDurationMin,
       delivery: toDelivery(stop, { serviceDate: route.serviceDate, routeId: route.id }),
     })),
     progress: route.progress, currentStopId: route.nextStopId, summary: route.summary, optimization: route.optimization, newStops: 0,
@@ -65,8 +66,9 @@ export function toRoute(route: V2Route, etag?: string | null): Route & { etag?: 
 export function applyStopEvent(delivery: Delivery, stop: V2Stop): Delivery {
   return {
     ...delivery, status: stop.status, deliveredAt: stop.deliveredAt, failedAt: stop.failedAt,
-    failure: stop.failureReason ? { reason: stop.failureReason, note: delivery.failure?.note ?? null } : delivery.failure,
-    arrivedAt: delivery.arrivedAt ?? (stop.status !== 'pending' ? new Date().toISOString() : null),
+    // Undone (pending again): nothing of the old result stays.
+    failure: stop.status === 'pending' ? null : stop.failureReason ? { reason: stop.failureReason, note: delivery.failure?.note ?? null } : delivery.failure,
+    arrivedAt: stop.status === 'pending' ? null : delivery.arrivedAt ?? new Date().toISOString(),
   };
 }
 
@@ -110,9 +112,9 @@ const OPEN_STATUSES: Delivery['status'][] = ['pending', 'in_progress'];
  * the stop's status, the counts, what is next, and "completed" once nothing is open. Replaced by the server's answer
  * when the event goes out.
  */
-export function applyLocalEvent<R extends Route>(route: R, stopId: string, event: { type: 'arrive' | 'deliver' | 'fail'; reason?: FailureReason; at: string }): R {
+export function applyLocalEvent<R extends Route>(route: R, stopId: string, event: { type: 'arrive' | 'deliver' | 'fail' | 'undo'; reason?: FailureReason; at: string }): R {
   if (!route.stops.some((s) => s.delivery.id === stopId)) return route;
-  const status: Delivery['status'] = event.type === 'arrive' ? 'in_progress' : event.type === 'deliver' ? 'delivered' : 'failed';
+  const status: Delivery['status'] = event.type === 'arrive' ? 'in_progress' : event.type === 'deliver' ? 'delivered' : event.type === 'undo' ? 'pending' : 'failed';
   const stops = route.stops.map((s) => {
     if (s.delivery.id !== stopId) return s;
     const d = s.delivery;
@@ -121,7 +123,7 @@ export function applyLocalEvent<R extends Route>(route: R, stopId: string, event
       ...s,
       delivery: {
         ...d, status,
-        arrivedAt: d.arrivedAt ?? event.at,
+        arrivedAt: status === 'pending' ? null : d.arrivedAt ?? event.at,
         deliveredAt: status === 'delivered' ? event.at : null,
         failedAt: status === 'failed' ? event.at : null,
         failure: status === 'failed' ? { reason: event.reason ?? 'other', note: null } : null,
@@ -134,7 +136,7 @@ export function applyLocalEvent<R extends Route>(route: R, stopId: string, event
   return {
     ...route,
     stops,
-    status: route.status === 'active' && !open.length ? 'completed' : route.status,
+    status: route.status === 'active' && !open.length ? 'completed' : route.status === 'completed' && event.type === 'undo' ? 'active' : route.status,
     progress: { total: stops.length, done, remaining: stops.length - done },
     summary: { ...route.summary, total: stops.length, delivered: count('delivered'), failed: count('failed'), pending: open.length },
     currentStopId: open[0]?.delivery.id ?? null,

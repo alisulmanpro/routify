@@ -37,7 +37,9 @@ export type Delivery = {
   arrivedAt: string | null; deliveredAt: string | null; failedAt: string | null; createdAt: string; flags: string[];
 };
 
-export type RouteStop = { order: number; legDistanceKm: number; legDurationMin: number; delivery: Delivery };
+export type RouteStop = {
+  /** Where the stop came in as they were added (1-based), and the number it got when the route was started. */
+  addedNo?: number; loadNumber?: number | null; order: number; legDistanceKm: number; legDurationMin: number; delivery: Delivery };
 export type RouteSummary = { total: number; delivered: number; failed: number; pending: number; distanceKm: number; routeMinutes: number | null };
 export type Route = {
   id: string; name: string | null; status: 'planned' | 'active' | 'completed'; preference: RoutePreference; serviceDate: string;

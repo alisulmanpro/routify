@@ -17,7 +17,7 @@ export async function fetchCurrentRoute(date: string): Promise<Route | null> {
   return route ? toRoute(route) : null;
 }
 
-export type StopEvent = { type: 'arrive' | 'deliver' | 'fail'; reason?: FailureReason; note?: string; allowSkip?: boolean };
+export type StopEvent = { type: 'arrive' | 'deliver' | 'fail' | 'undo'; reason?: FailureReason; note?: string; allowSkip?: boolean };
 
 /**
  * Arrive / deliver / fail in one request. The Idempotency-Key is made once per action, so the API client's automatic

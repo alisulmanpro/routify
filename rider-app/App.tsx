@@ -44,6 +44,7 @@ import Reports from './src/screens/Reports';
 import SubscriptionScreen from './src/screens/Subscription';
 import Paywall from './src/screens/Paywall';
 import Account from './src/screens/Account';
+import AreaPicker from './src/screens/AreaPicker';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 const TABS: { key: TabName; label: string; icon: IconName }[] = [
@@ -55,7 +56,7 @@ const TABS: { key: TabName; label: string; icon: IconName }[] = [
 
 // Screens already redesigned on the light design_pref theme: the strip above them goes light too, and they draw their
 // own back arrow, so the Back bar is hidden (the Android back button still works).
-const LIGHT_SCREENS = new Set(['Dashboard', 'AddStops', 'NewRoute', 'RoutePreview', 'RouteMapScreen', 'DeliveryDetail', 'RouteComplete', 'LiveNavigation', 'RouteDetail', 'History', 'Reports', 'Account', 'Paywall', 'SubscriptionScreen']);
+const LIGHT_SCREENS = new Set(['Dashboard', 'AddStops', 'NewRoute', 'RoutePreview', 'RouteMapScreen', 'AreaPicker', 'DeliveryDetail', 'RouteComplete', 'LiveNavigation', 'RouteDetail', 'History', 'Reports', 'Account', 'Paywall', 'SubscriptionScreen']);
 
 // Every screen can be opened in any tab's stack (navigate() pushes onto the current tab), as with the old navigator.
 const SCREENS = SCREEN_NAMES;
@@ -75,6 +76,7 @@ function ScreenRouter() {
     case 'LiveNavigation': return <LiveNavigation />;
     // The screens below stay mounted and reload on focus, so going back is enough.
     case 'DeliveryDetail': return <DeliveryDetail id={current.params.id} initialStep={current.params.step} onDone={goBack} />;
+    case 'AreaPicker': return <AreaPicker routeId={current.params.routeId} />;
     case 'RouteComplete': return <RouteComplete routeId={current.params.routeId} />;
     case 'History': return <History />;
     case 'Reports': return <Reports />;

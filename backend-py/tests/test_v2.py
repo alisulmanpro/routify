@@ -33,7 +33,7 @@ async def route_with_stops(client, auth, n: int = 4, *, start: bool = True) -> d
     return route.json()["data"]
 
 
-STOP_KEYS = {"id", "order", "status", "trackingId", "customerName", "address", "legDistanceKm", "legDurationMin", "failureReason", "deliveredAt", "failedAt"}
+STOP_KEYS = {"id", "order", "status", "trackingId", "customerName", "address", "legDistanceKm", "legDurationMin", "addedNo", "loadNumber", "failureReason", "deliveredAt", "failedAt"}
 ADDRESS_KEYS = {"raw", "normalized", "latitude", "longitude", "geocoded", "approximate", "geocodeStatus", "postalCode"}
 
 
@@ -221,7 +221,7 @@ async def test_errors_are_replayed_too_and_keys_are_required(client):
     assert missing.status_code == 400 and missing.json()["error"]["code"] == "IDEMPOTENCY_KEY_REQUIRED"
     short = await client.post(f"/api/v2/stops/{stop}/events", headers={**auth, "Idempotency-Key": "abc"}, json={"type": "arrive"})
     assert short.status_code == 400 and short.json()["error"]["code"] == "INVALID_IDEMPOTENCY_KEY"
-    no_reason = await client.post(f"/api/v2/stops/{stop}/events", headers={**auth, **key()}, json={"type": "fail"})
+    no_reason = await client.post(f"/api/v2/stops/{stop}/events", headers={**auth, **key()}, json={"type": "fail", "reason": "other"})
     assert no_reason.status_code == 400
 
 
@@ -321,7 +321,7 @@ async def test_v1_keeps_its_shapes_and_behaviour(client):
     ids = [d["id"] for d in created.json()["data"]]
     route = await client.post("/api/v1/routes/build", headers=auth, json={"deliveryIds": ids})
     assert route.status_code == 201 and set(route.json()["data"]) == V1_ROUTE_KEYS
-    assert set(route.json()["data"]["stops"][0]) == {"order", "legDistanceKm", "legDurationMin", "delivery"}
+    assert set(route.json()["data"]["stops"][0]) == {"order", "legDistanceKm", "legDurationMin", "delivery", "addedNo", "loadNumber"}
     assert set(route.json()["data"]["stops"][0]["delivery"]) == V1_DELIVERY_KEYS
     route_id = route.json()["data"]["id"]
     for path in (f"/api/v1/routes/{route_id}", "/api/v1/routes/current"):
@@ -389,3 +389,100 @@ async def test_finished_routes_are_summaries_paged_newest_first(client):
     assert [r["id"] for r in rest["routes"]] == [finished[0]] and rest["next"] is None
     bad = await client.get("/api/v2/routes", headers=auth, params={"limit": 500})
     assert bad.status_code == 400
+
+
+# ---------------------------------------------------------------- route complete with missed stops
+
+async def test_complete_with_open_stops_then_undo(client):
+    _, auth = await rider(client, "v2-complete@example.com")
+    built = await route_with_stops(client, auth, 3)
+    route_id, first, second = built["id"], built["stops"][0]["delivery"]["id"], built["stops"][1]["delivery"]["id"]
+    await client.post(f"/api/v2/stops/{first}/events", headers={**auth, **key()}, json={"type": "deliver"})
+    await client.post(f"/api/v2/stops/{second}/events", headers={**auth, **key()}, json={"type": "arrive"})
+
+    done = (await client.post(f"/api/v1/routes/{route_id}/complete", headers=auth)).json()["data"]
+    assert done["status"] == "completed" and done["summary"]["pending"] == 2 and done["summary"]["delivered"] == 1
+    assert [s["delivery"]["status"] for s in done["stops"]] == ["delivered", "pending", "pending"]
+    assert (await client.post(f"/api/v1/routes/{route_id}/complete", headers=auth)).status_code == 200
+    blocked = await client.post(f"/api/v2/stops/{second}/events", headers={**auth, **key()}, json={"type": "deliver"})
+    assert blocked.status_code == 409 and blocked.json()["error"]["code"] == "ROUTE_NOT_ACTIVE"
+
+    back = (await client.post(f"/api/v1/routes/{route_id}/reopen", headers=auth)).json()["data"]
+    assert back["status"] == "active" and back["completedAt"] is None
+    ok = await client.post(f"/api/v2/stops/{second}/events", headers={**auth, **key()}, json={"type": "deliver"})
+    assert ok.status_code == 200, ok.text
+
+
+async def test_missed_stops_move_to_a_new_route(client):
+    _, auth = await rider(client, "v2-missed@example.com")
+    built = await route_with_stops(client, auth, 3)
+    route_id = built["id"]
+    early = await client.post(f"/api/v1/routes/{route_id}/carry-missed", headers=auth, json={"date": TODAY})
+    assert early.status_code == 409
+    await client.post(f"/api/v2/stops/{built['stops'][0]['delivery']['id']}/events", headers={**auth, **key()}, json={"type": "deliver"})
+    await client.post(f"/api/v1/routes/{route_id}/complete", headers=auth)
+
+    res = await client.post(f"/api/v1/routes/{route_id}/carry-missed", headers=auth, json={"date": TODAY})
+    assert res.status_code == 200, res.text
+    data = res.json()["data"]
+    assert data["moved"] == 2 and data["route"]["status"] == "planned" and data["route"]["id"] != route_id
+    assert len(data["route"]["stops"]) == 2
+    # Nothing left on the old route, so there is nothing to undo.
+    assert (await client.post(f"/api/v1/routes/{route_id}/reopen", headers=auth)).status_code == 409
+
+
+async def test_complete_needs_a_started_route_of_your_own(client):
+    _, auth = await rider(client, "v2-complete-guard@example.com")
+    _, other = await rider(client, "v2-complete-other@example.com")
+    built = await route_with_stops(client, auth, 2, start=False)
+    assert (await client.post(f"/api/v1/routes/{built['id']}/complete", headers=auth)).status_code == 409
+    assert (await client.post(f"/api/v1/routes/{built['id']}/complete", headers=other)).status_code == 404
+
+
+# ---------------------------------------------------------------- undo, second route, areas, stop ids
+
+async def test_undo_puts_a_finished_stop_back_and_reopens_the_route(client):
+    _, auth = await rider(client, "v2-undo@example.com")
+    built = await route_with_stops(client, auth, 2)
+    first, second = (s["delivery"]["id"] for s in built["stops"])
+
+    async def event(stop, body):
+        return (await client.post(f"/api/v2/stops/{stop}/events", headers={**auth, **key()}, json=body)).json()["data"]
+
+    failed = await event(first, {"type": "fail"})  # the rider turned the reason question off
+    assert failed["stop"]["status"] == "failed" and failed["stop"]["failureReason"] == "other"
+    assert (await event(second, {"type": "deliver"}))["route"]["status"] == "completed"
+    undone = await event(second, {"type": "undo"})
+    assert undone["stop"]["status"] == "pending" and undone["stop"]["deliveredAt"] is None and undone["route"]["status"] == "active"
+    again = await event(first, {"type": "undo"})
+    assert again["stop"]["failureReason"] is None and again["route"]["progress"]["remaining"] == 2
+
+
+async def test_a_second_route_can_be_planned_but_not_started_while_one_is_underway(client):
+    _, auth = await rider(client, "v2-second@example.com")
+    first = await route_with_stops(client, auth, 2)
+    second = await route_with_stops(client, auth, 2, start=False)
+    assert second["id"] != first["id"]
+    res = await client.post(f"/api/v1/routes/{second['id']}/start", headers=auth)
+    assert res.status_code == 409 and res.json()["error"]["code"] == "ROUTE_ACTIVE"
+
+
+async def test_areas_order_the_stops_and_load_numbers_stay(client):
+    _, auth = await rider(client, "v2-areas@example.com")
+    built = await route_with_stops(client, auth, 4)
+    ids = [s["delivery"]["id"] for s in built["stops"]]
+    assert [s["addedNo"] for s in sorted(built["stops"], key=lambda s: s["addedNo"])] == [1, 2, 3, 4]
+
+    def square(i: int) -> list[dict]:
+        lat, lng = 53.30 + i * 0.001, -6.30 + i * 0.001
+        return [{"latitude": lat + a, "longitude": lng + b} for a, b in ((-4e-4, -4e-4), (-4e-4, 4e-4), (4e-4, 4e-4), (4e-4, -4e-4))]
+
+    res = await client.post(f"/api/v1/routes/{built['id']}/optimize-areas", headers=auth, json={"areas": [square(3), square(1)]})
+    assert res.status_code == 200, res.text
+    stops = res.json()["data"]["stops"]
+    by_added = {s["delivery"]["id"]: s["addedNo"] for s in stops}
+    assert [by_added[s["delivery"]["id"]] for s in stops][:2] == [4, 2] and {s["delivery"]["id"] for s in stops} == set(ids)
+    assert all(s["loadNumber"] is not None for s in stops)
+    nothing = await client.post(f"/api/v1/routes/{built['id']}/optimize-areas", headers=auth,
+                                json={"areas": [[{"latitude": 0, "longitude": 0}, {"latitude": 0, "longitude": 1}, {"latitude": 1, "longitude": 1}]]})
+    assert nothing.status_code == 422

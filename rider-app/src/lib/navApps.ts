@@ -1,6 +1,10 @@
 import { Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Delivery } from './types';
+import { getPrefs, type Vehicle } from './prefs';
+
+// Google Maps' travel modes for the rider's vehicle: [web link, Android intent].
+const TRAVEL: Record<Vehicle, [string, string]> = { car: ['driving', 'd'], van: ['driving', 'd'], lorry: ['driving', 'd'], bicycle: ['bicycling', 'b'], scooter: ['two-wheeler', 'l'] };
 
 /**
  * Which app gives turn-by-turn directions to a stop. "routify" is the app's own navigation screen (the map and next-stop
@@ -45,8 +49,9 @@ export function directionsUrls(app: Exclude<NavApp, 'routify'>, delivery: Delive
     return { app: `waze://?${query}&navigate=yes`, web: `https://waze.com/ul?${query}&navigate=yes` };
   }
   const destination = point ? `${point.lat},${point.lng}` : text;
-  const web = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving&dir_action=navigate`;
-  return { app: Platform.OS === 'android' ? `google.navigation:q=${encodeURIComponent(destination)}&mode=d` : web, web };
+  const [travel, mode] = TRAVEL[getPrefs().vehicle];
+  const web = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=${travel}&dir_action=navigate`;
+  return { app: Platform.OS === 'android' ? `google.navigation:q=${encodeURIComponent(destination)}&mode=${mode}` : web, web };
 }
 
 /** Opens the chosen app. Resolves false when nothing could be opened. "routify" opens nothing: the caller stays in the app. */

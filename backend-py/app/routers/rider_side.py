@@ -145,6 +145,31 @@ async def completed_routes(request: Request):
     return respond(await routes.list_completed(actor))
 
 
+@routes_router.post("/{id}/complete")
+async def complete_route(request: Request):
+    """Ends the route even with stops still open; they stay on it as missed."""
+    actor = await authenticate(request, "rider")
+    params = (await validate(request, params=IdParams))["params"]
+    return respond(await routes.complete(actor, params.id))
+
+
+@routes_router.post("/{id}/reopen")
+async def reopen_route(request: Request):
+    """Undoes "complete" while the route still has missed stops."""
+    actor = await authenticate(request, "rider")
+    params = (await validate(request, params=IdParams))["params"]
+    return respond(await routes.reopen(actor, params.id))
+
+
+@routes_router.post("/{id}/carry-missed")
+async def carry_missed_stops(request: Request):
+    """Moves a completed route's missed stops to a new route on `date`."""
+    actor = await authenticate(request, "rider")
+    valid = await validate(request, params=IdParams, body=DateBody)
+    body = valid["body"]
+    return respond(await routes.carry_missed(actor, valid["params"].id, body.date, origin=body.origin.model_dump() if body.origin else None))
+
+
 @routes_router.post("/{id}/retry-geocoding")
 async def retry_geocoding(request: Request):
     actor = await authenticate(request, "rider")
@@ -163,6 +188,21 @@ async def optimize_route(request: Request):
     valid = await validate(request, params=IdParams, body=OptimizeBody)
     body = valid["body"]
     return respond(await routes.optimize(actor, valid["params"].id, origin=body.origin.model_dump() if body.origin else None))
+
+
+class AreasBody(Schema):
+    areas: Annotated[list[Annotated[list[Point], Field(min_length=3, max_length=200)]], Field(min_length=1, max_length=10)]
+    origin: Point | None = None
+
+
+@routes_router.post("/{id}/optimize-areas")
+async def optimize_route_by_area(request: Request):
+    """Orders the open stops area by area, in the order the rider drew the areas."""
+    actor = await authenticate(request, "rider")
+    valid = await validate(request, params=IdParams, body=AreasBody)
+    body = valid["body"]
+    areas = [[point.model_dump() for point in area] for area in body.areas]
+    return respond(await routes.optimize_areas(actor, valid["params"].id, areas, origin=body.origin.model_dump() if body.origin else None))
 
 
 @routes_router.get("/{id}")
