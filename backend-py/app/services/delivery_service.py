@@ -252,6 +252,8 @@ async def clear_open(actor: dict) -> dict:
 
 async def _require_active_route(delivery: Any) -> None:
     route = await db.route.find_unique(where={"id": delivery.routeId}) if delivery.routeId else None
+    if route and route.status == "completed":
+        raise conflict("This route is completed. Undo route complete to work on this stop.", "ROUTE_NOT_ACTIVE")
     if not route or route.status != "active":
         raise conflict("Start your route before working on this delivery", "ROUTE_NOT_ACTIVE")
 

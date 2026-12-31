@@ -564,6 +564,50 @@ async def on_stop_finished(route_id: str) -> None:
         await db.route.update_many(where={"id": route_id, "status": "active"}, data={"status": "completed", "completedAt": now()})
 
 
+async def complete(actor: dict, route_id: str) -> dict:
+    """The rider ends an underway route with stops still open. Those stops stay on it, pending: they are "missed".
+    Calling it again on a completed route changes nothing. reopen() undoes it."""
+    _require_rider(actor)
+    async with transaction() as tx:
+        await lock_rider(tx, actor["id"])
+        route = await _find_mine(actor, route_id, tx)
+        if route.status == "planned":
+            raise conflict("Start the route before completing it", "INVALID_STATE")
+        if route.status == "active":
+            # An arrived stop goes back to pending, so it cannot be delivered on a finished route.
+            await tx.delivery.update_many(where={"routeId": route.id, "status": "in_progress"},
+                                          data={"status": "pending", "version": {"increment": 1}})
+            route = await tx.route.update(where={"id": route.id}, data={"status": "completed", "completedAt": now()})
+    return await serialize_route(route)
+
+
+async def reopen(actor: dict, route_id: str) -> dict:
+    """Undoes complete(): the route is underway again. Only while it still has missed stops."""
+    _require_rider(actor)
+    async with transaction() as tx:
+        await lock_rider(tx, actor["id"])
+        route = await _find_mine(actor, route_id, tx)
+        if route.status != "active":
+            if route.status != "completed" or not await tx.delivery.count(where={"routeId": route.id, "status": {"in": list(OPEN)}}):
+                raise conflict("This route has no missed stops to go back to", "INVALID_STATE")
+            if await tx.route.find_first(where={"riderId": actor["id"], "status": "active"}):
+                raise conflict("Finish your current route first", "ROUTE_ACTIVE")
+            route = await tx.route.update(where={"id": route.id},
+                                          data={"status": "active", "startedAt": route.startedAt or now(), "completedAt": None})
+    return await serialize_route(route)
+
+
+async def carry_missed(actor: dict, route_id: str, date: str, origin: dict | None = None) -> dict:
+    """Moves the missed stops of a completed route to a new route on `date`."""
+    _require_rider(actor)
+    route = await _find_mine(actor, route_id)
+    if route.status != "completed":
+        raise conflict("Complete the route first", "INVALID_STATE")
+    # Checked before anything moves, so the stops are never left without a route.
+    await _assert_no_active_route(db, actor, date)
+    return await carry_over(actor, date, origin=origin, route_id=route.id)
+
+
 async def list_completed(actor: dict, limit: int = 30) -> list[dict]:
     _require_rider(actor)
     routes = await db.route.find_many(where={"riderId": actor["id"], "status": "completed"}, order=[{"completedAt": "desc"}, {"id": "desc"}], take=limit)
@@ -594,14 +638,17 @@ async def left_over(actor: dict, date: str) -> dict:
     return {"total": sum(days.values()), "days": [{"date": k, "count": days[k]} for k in sorted(days, reverse=True)]}
 
 
-async def carry_over(actor: dict, date: str, origin: dict | None = None) -> dict:
+async def carry_over(actor: dict, date: str, origin: dict | None = None, route_id: str | None = None) -> dict:
     """Moves every open stop left from earlier days to `date`, as a route of their own (named after the route they
     were on). Other routes of that day are left alone. Nothing is deleted: the old routes are closed (completed, so
-    they stay in History with the stops that were done) and keep their stop rows."""
+    they stay in History with the stops that were done) and keep their stop rows.
+
+    With `route_id`, only that route's open stops move, whatever their day."""
     _require_rider(actor)
     async with transaction() as tx:
         await lock_rider(tx, actor["id"])
-        moving = await tx.delivery.find_many(where=_left_over_where(actor, date))
+        where = {"riderId": actor["id"], "routeId": route_id, "status": {"in": list(OPEN)}} if route_id else _left_over_where(actor, date)
+        moving = await tx.delivery.find_many(where=where)
         if not moving:
             return {"moved": 0, "route": None}
         old_route_ids = list({d.routeId for d in moving if d.routeId})

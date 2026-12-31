@@ -1,6 +1,6 @@
 import { formatKm, usePrefs, type Units } from '../lib/prefs';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
@@ -19,6 +19,8 @@ import { light as c, lightRadius as lr } from '../lib/theme';
 import { useNav } from '../lib/nav';
 import { useRouteData } from '../lib/queries';
 import SyncStatus from '../components/SyncStatus';
+import { useAuth } from '../lib/auth';
+import { outboxFor, syncNow } from '../lib/outbox';
 import { TEST_LOCATION } from '../lib/location';
 
 type Coordinates = { latitude: number; longitude: number };
@@ -114,7 +116,9 @@ function useRiderPosition() {
 
 /** Today's route (or the one underway), or the route `routeId` (e.g. tomorrow's, planned the night before). */
 export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: boolean; routeId?: string }) {
-  const { navigate, goBack } = useNav();
+  const { navigate, goBack, resetTo } = useNav();
+  const { user } = useAuth();
+  const [completing, setCompleting] = useState(false);
   const { units } = usePrefs();
   const openLive = useCallback(() => navigate('LiveNavigation'), [navigate]);
   const { go: goDirections, sheet: navSheet } = useDirections(openLive);
@@ -243,6 +247,32 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
       setStarting(false);
     }
   };
+
+  // Ends the route with stops still open (they are kept as missed). Stop updates saved on the phone go first: the
+  // server refuses them once the route is completed.
+  const completeRoute = async () => {
+    if (!route || !user) return;
+    setCompleting(true);
+    try {
+      await syncNow();
+      if ((await outboxFor(user.id).summary()).waiting) {
+        setError('Some updates are still on your phone. Connect to the internet, let them send, then try again.');
+        return;
+      }
+      setRoute((await post<Route>(`/routes/${route.id}/complete`)).data);
+      setError('');
+      resetTo('RouteComplete', { routeId: route.id });
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : 'Could not complete the route. Check your connection and try again.');
+    } finally {
+      setCompleting(false);
+    }
+  };
+  const askComplete = (open: number) => Alert.alert(
+    'Mark route as completed?',
+    `${open} stop${open === 1 ? ' is' : 's are'} not done and will be marked as missed. You can undo this.`,
+    [{ text: 'Cancel', style: 'cancel' }, { text: 'Complete route', onPress: () => void completeRoute() }],
+  );
 
   const startPin = useCallback((stop: Stop) => {
     // Placing a pin needs the map in view.
@@ -405,6 +435,13 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
             onPress={() => void startRoute()} loading={starting} style={{ marginTop: 24 }} />
         ) : route.status === 'active' && total ? (
           <LightButton title="Start navigation" icon={<Ionicons name="navigate-outline" size={22} color={c.onInk} />} onPress={() => { const next = route.stops.find(isOpen); if (next) void goDirections(next.delivery); else navigate('LiveNavigation'); }} style={{ marginTop: 24 }} />
+        ) : null}
+        {route.status === 'active' && total ? (
+          <LightButton title="Mark route as completed" variant="outline" icon={<Ionicons name="checkmark" size={22} color={c.text} />}
+            onPress={() => askComplete(total)} loading={completing} style={{ marginTop: 12 }} />
+        ) : route.status === 'completed' && total ? (
+          <LightButton title={`${total} missed stop${total === 1 ? '' : 's'}: move or undo`} variant="outline"
+            onPress={() => navigate('RouteComplete', { routeId: route.id })} style={{ marginTop: 24 }} />
         ) : null}
         {planned ? (
           // Add stops with this route's stops on the list: add or remove, then Review plans the route again with them.

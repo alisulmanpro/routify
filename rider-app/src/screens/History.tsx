@@ -112,6 +112,7 @@ export default function History() {
                 <View style={s.counts}>
                   <Dot color={c.success} text={`${item.summary.delivered} delivered`} />
                   {item.summary.failed ? <Dot color={c.danger} text={`${item.summary.failed} failed`} /> : null}
+                  {item.summary.pending ? <Dot color={c.warning} text={`${item.summary.pending} missed`} /> : null}
                 </View>
               </View>
               <Ionicons name="chevron-forward" size={22} color={c.placeholder} />

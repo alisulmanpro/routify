@@ -38,6 +38,12 @@ export function rememberStopEvent(result: V2EventResult) {
   void queryClient.invalidateQueries({ queryKey: ['home'], refetchType: 'none' });
 }
 
+/** Routes and Home reload from the server: a route was completed, reopened or had its stops moved. */
+export function reloadRoutes() {
+  void queryClient.invalidateQueries({ queryKey: ['route'] });
+  void queryClient.invalidateQueries({ queryKey: ['home'] });
+}
+
 export const errorText = (err: unknown, fallback: string) =>
   err instanceof ApiRequestError ? err.message : err instanceof TypeError ? '' : err ? fallback : '';
 
