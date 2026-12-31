@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppTextInput } from '../components/AppTextInput';
 import { StatusBar } from 'expo-status-bar';
@@ -9,6 +9,9 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '../lib/useFocusEffect';
 import { get, del, fileUrl, isOnline, ApiRequestError } from '../lib/api';
 import { queryClient } from '../lib/query';
+import { reloadRoutes } from '../lib/queries';
+import { usePrefs } from '../lib/prefs';
+import { stopId } from '../lib/routeStops';
 import type { Delivery, FailureReason, Route } from '../lib/types';
 import { applyStopEvent, earlierOpenStop, earlierStopOf, type V2EventResult } from '../lib/v2';
 import { submitProof, submitStopEvent } from '../lib/outbox';
@@ -37,6 +40,7 @@ export const STATUS: Record<Delivery['status'], { label: string; tone: PillTone 
 /** The stop as the rider just changed it, while the change waits on the phone to be sent (offline). */
 function savedOnPhone(d: Delivery, status: Delivery['status'], reason?: FailureReason): Delivery {
   const at = new Date().toISOString();
+  if (status === 'pending') return { ...d, status, arrivedAt: null, deliveredAt: null, failedAt: null, failure: null };
   return {
     ...d, status, arrivedAt: d.arrivedAt ?? at,
     deliveredAt: status === 'delivered' ? at : d.deliveredAt,
@@ -58,8 +62,9 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
     setTimeout(() => setCopied(false), 1500);
   };
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState<'deliver' | 'fail' | 'photo' | 'delete' | null>(null);
-  const [showFail, setShowFail] = useState(initialStep === 'fail');
+  const [busy, setBusy] = useState<'deliver' | 'fail' | 'undo' | 'photo' | 'delete' | null>(null);
+  const { askFailReason, stopIds } = usePrefs();
+  const [showFail, setShowFail] = useState(initialStep === 'fail' && askFailReason);
   const [reason, setReason] = useState<FailureReason | null>(null);
   const [failNote, setFailNote] = useState('');
   // Delivered opens Proof of delivery (photo, note) before the stop is completed.
@@ -157,12 +162,31 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
 
   const deliver = () => confirmDelivery();
 
+  // With the question turned off (Account > Settings) there is no reason to send: the server records "other".
   const submitFail = () => run('fail', async () => {
-    if (!reason) { setError('Choose a reason'); return; }
-    const sent = await submitStopEvent(id, { type: 'fail', reason, ...(failNote.trim() ? { note: failNote.trim() } : {}) }, label('Failed'));
+    if (askFailReason && !reason) { setError('Choose a reason'); return; }
+    const sent = await submitStopEvent(id, { type: 'fail', ...(askFailReason && reason ? { reason } : {}), ...(askFailReason && failNote.trim() ? { note: failNote.trim() } : {}) }, label('Failed'));
     setShowFail(false);
-    if (sent.status === 'queued') setDelivery((d) => (d ? savedOnPhone(d, 'failed', reason) : d));
+    setDelivery((d) => (d ? (sent.status === 'sent' ? applyStopEvent(d, sent.result.stop) : savedOnPhone(d, 'failed', reason ?? 'other')) : d));
     finish(sent.status === 'sent' ? sent.result : null);
+  });
+
+  // Opened by "Failed" on Live Navigation with the question off: mark it at once, then go back.
+  const failedAtOnce = useRef(false);
+  useEffect(() => {
+    if (initialStep !== 'fail' || askFailReason || failedAtOnce.current || !delivery) return;
+    if (delivery.status !== 'pending' && delivery.status !== 'in_progress') return;
+    failedAtOnce.current = true;
+    setTimeout(() => void submitFail(), 0);
+  });
+
+  // A mistaken Delivered or Failed: the stop goes back to pending (and a finished route is underway again).
+  const undo = () => run('undo', async () => {
+    const sent = await submitStopEvent(id, { type: 'undo' }, label('Undo'));
+    setDelivery((d) => (d ? (sent.status === 'sent' ? applyStopEvent(d, sent.result.stop) : savedOnPhone(d, 'pending')) : d));
+    setReason(null);
+    setFailNote('');
+    reloadRoutes();
   });
 
   const removeDelivery = () => {
@@ -300,6 +324,9 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
   const { title, address } = stopCardText(delivery);
   const point = delivery.address.latitude != null && delivery.address.longitude != null ? { latitude: delivery.address.latitude, longitude: delivery.address.longitude } : null;
   const { name, phone } = delivery.customer;
+  const onRoute = queryClient.getQueriesData<Route | null>({ queryKey: ['route'] }).map(([, r]) => r).find((r) => r?.stops.some((s) => s.delivery.id === id));
+  const routeStop = onRoute?.stops.find((s) => s.delivery.id === id);
+  const finishedToday = !open && new Date(delivery.deliveredAt ?? delivery.failedAt ?? 0).toDateString() === new Date().toDateString();
 
   return (
     <Screen style={{ backgroundColor: c.background }}>
@@ -309,7 +336,7 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
           <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} accessibilityLabel="Back">
             <Ionicons name="arrow-back" size={26} color={c.text} />
           </Pressable>
-          <Text style={[s.title, { marginLeft: 18 }]}>{delivery.stopOrder ? `Stop ${delivery.stopOrder}` : 'Stop'}</Text>
+          <Text style={[s.title, { marginLeft: 18 }]}>{onRoute && routeStop ? `Stop ${stopId(routeStop, stopIds, onRoute.stops)}` : delivery.stopOrder ? `Stop ${delivery.stopOrder}` : 'Stop'}</Text>
         </View>
 
         <View style={s.map}>
@@ -384,6 +411,11 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
         {/* Not in the design: the proof photo, once the stop is done. */}
         {!open && proof ? <Image source={{ uri: proof }} style={s.photo} resizeMode="cover" accessibilityLabel="Proof of delivery photo" /> : null}
 
+        {finishedToday ? (
+          <LightButton title={delivery.status === 'delivered' ? 'Undo delivered' : 'Undo failed'} variant="outline" icon={<Ionicons name="arrow-undo" size={20} color={c.text} />}
+            onPress={() => void undo()} loading={busy === 'undo'} disabled={!!busy} style={{ marginTop: 16 }} />
+        ) : null}
+
         <LightError text={error} />
 
         {delivery.status === 'pending' ? (
@@ -399,7 +431,7 @@ export default function DeliveryDetail({ id, onDone, initialStep }: { id: string
             <Ionicons name="checkmark" size={24} color="#fff" />
             <Text style={[s.resultBtnText, { color: '#fff' }]}>Delivered</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => { setError(''); setShowFail(true); }} disabled={!!busy} style={({ pressed }) => [s.resultBtn, s.failed, (pressed || !!busy) && { opacity: 0.85 }]}>
+          <Pressable accessibilityRole="button" onPress={() => { setError(''); if (askFailReason) setShowFail(true); else void submitFail(); }} disabled={!!busy} style={({ pressed }) => [s.resultBtn, s.failed, (pressed || !!busy) && { opacity: 0.85 }]}>
             <Ionicons name="close" size={24} color={c.danger} />
             <Text style={[s.resultBtnText, { color: c.danger }]}>Failed</Text>
           </Pressable>

@@ -19,9 +19,10 @@ import { NavAppSheet } from '../components/NavAppSheet';
 import { OptionSheet, SheetOption } from '../components/OptionSheet';
 import { ROUTE_TYPES } from './RoutePreview';
 import { PRIVACY_URL, SUPPORT_URL, openWebsite } from '../lib/website';
-import { saveThemeMode, themeMode, THEME_LABEL, type ThemeMode } from '../lib/themeMode';
+import { saveThemeMode, saveThemePlace, themeMode, THEME_LABEL, type ThemeMode } from '../lib/themeMode';
 import { loadNavPreference, NAV_APP_LABEL, saveNavPreference, type NavPreference } from '../lib/navApps';
-import { setPrefs, usePrefs } from '../lib/prefs';
+import { setPrefs, usePrefs, VEHICLE_LABEL, type StopIdFormat, type Vehicle } from '../lib/prefs';
+import { getRouteOrigin } from '../lib/location';
 
 type IonName = ComponentProps<typeof Ionicons>['name'];
 
@@ -37,11 +38,11 @@ export default function Account() {
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '' });
   const { openPicker } = useServiceArea();
   const [open, setOpen] = useState<'password' | null>(null);
-  const [sheet, setSheet] = useState<'units' | 'route' | 'appearance' | 'help' | 'edit' | null>(null);
+  const [sheet, setSheet] = useState<'units' | 'route' | 'stopIds' | 'vehicle' | 'appearance' | 'help' | 'edit' | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [profile, setProfile] = useState({ fullName: '', phone: '' });
   const [profileError, setProfileError] = useState('');
-  const { units, scanFeedback } = usePrefs();
+  const { units, scanFeedback, askFailReason, stopIds, vehicle } = usePrefs();
   const [navPref, setNavPref] = useState<NavPreference>('ask');
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => { void loadNavPreference().then(setNavPref); }, []);
@@ -53,6 +54,7 @@ export default function Account() {
   const chooseTheme = (mode: ThemeMode) => {
     setSheet(null);
     if (mode === themeMode) return;
+    if (mode === 'auto') void getRouteOrigin().then((here) => { if (here) saveThemePlace(here.latitude, here.longitude); });
     saveThemeMode(mode);
     Alert.alert('Restart to apply', `The ${THEME_LABEL[mode].toLowerCase()} appearance is saved. Restart the app to see it everywhere.`, [
       { text: 'Later', style: 'cancel' },
@@ -138,6 +140,10 @@ export default function Account() {
         <Row icon="navigate-outline" label="Navigation app" value={NAV_APP_LABEL[navPref]} onPress={() => setNavOpen(true)} first />
         <Row icon="resize-outline" label="Distance units" value={units === 'km' ? 'Kilometres' : 'Miles'} onPress={() => setSheet('units')} />
         <Row icon="git-compare-outline" label="Default route type" value={ROUTE_TYPES.find((t) => t.key === user?.routePreference)?.title ?? 'Nearest first'} onPress={() => setSheet('route')} />
+        <Row icon="pricetag-outline" label="Stop ID format" value={stopIds === 'modern' ? 'Modern' : 'Legacy'} onPress={() => setSheet('stopIds')} />
+        <Row icon="car-outline" label="Vehicle type" value={VEHICLE_LABEL[vehicle]} onPress={() => setSheet('vehicle')} />
+        <Row icon="help-circle-outline" label="Ask why a delivery failed" onPress={() => setPrefs({ askFailReason: !askFailReason })}
+          right={<Switch value={askFailReason} onValueChange={(v) => setPrefs({ askFailReason: v })} trackColor={{ true: c.link, false: c.track }} thumbColor="#fff" />} />
         <Row icon="volume-medium-outline" label="Scan vibration" onPress={() => setPrefs({ scanFeedback: !scanFeedback })}
           right={<Switch value={scanFeedback} onValueChange={(v) => setPrefs({ scanFeedback: v })} trackColor={{ true: c.link, false: c.track }} thumbColor="#fff" />} />
         <Row icon="sunny-outline" label="Appearance" value={THEME_LABEL[themeMode]} onPress={() => setSheet('appearance')} />
@@ -202,7 +208,18 @@ export default function Account() {
             onPress={() => { setSheet(null); void patch('/auth/me', { routePreference: t.key }).then(() => refreshProfile()).catch((err) => Alert.alert('Could not save', err instanceof ApiRequestError ? err.message : 'Check your connection and try again.')); }} />
         ))}
       </OptionSheet>
+      <OptionSheet visible={sheet === 'stopIds'} title="Stop ID format" subtitle="The number shown for each stop." onClose={() => setSheet(null)}>
+        {STOP_ID_OPTIONS.map((o) => (
+          <SheetOption key={o.key} icon="pricetag-outline" title={o.title} hint={o.hint} selected={stopIds === o.key} onPress={() => { setPrefs({ stopIds: o.key }); setSheet(null); }} />
+        ))}
+      </OptionSheet>
+      <OptionSheet visible={sheet === 'vehicle'} title="Vehicle type" subtitle="Used for Google Maps directions. The stop order inside Routify does not change with it." onClose={() => setSheet(null)}>
+        {(Object.keys(VEHICLE_LABEL) as Vehicle[]).map((key) => (
+          <SheetOption key={key} icon={VEHICLE_ICON[key]} title={VEHICLE_LABEL[key]} selected={vehicle === key} onPress={() => { setPrefs({ vehicle: key }); setSheet(null); }} />
+        ))}
+      </OptionSheet>
       <OptionSheet visible={sheet === 'appearance'} title="Appearance" subtitle="Applies after the app restarts." onClose={() => setSheet(null)}>
+        <SheetOption icon="partly-sunny-outline" title="Sunset to sunrise" hint="Dark after sunset, checked when the app starts" selected={themeMode === 'auto'} onPress={() => chooseTheme('auto')} />
         <SheetOption icon="phone-portrait-outline" title="System" hint="Follow your phone's setting" selected={themeMode === 'system'} onPress={() => chooseTheme('system')} />
         <SheetOption icon="sunny-outline" title="Light" selected={themeMode === 'light'} onPress={() => chooseTheme('light')} />
         <SheetOption icon="moon-outline" title="Dark" selected={themeMode === 'dark'} onPress={() => chooseTheme('dark')} />
@@ -222,6 +239,12 @@ export default function Account() {
     </Screen>
   );
 }
+
+const STOP_ID_OPTIONS: { key: StopIdFormat; title: string; hint: string }[] = [
+  { key: 'modern', title: 'Modern (A1, A2, A3)', hint: 'Follows the route order and stays the same once the route is started.' },
+  { key: 'legacy', title: 'Legacy (1, 2, 3)', hint: 'Numbered as you add stops. Optimising does not change them.' },
+];
+const VEHICLE_ICON: Record<Vehicle, IonName> = { car: 'car-outline', van: 'bus-outline', bicycle: 'bicycle-outline', lorry: 'cube-outline', scooter: 'speedometer-outline' };
 
 const HELP: { q: string; a: string }[] = [
   { q: 'How do I add a route?', a: 'On Home tap New route, pick the day and a name, then add the stops by typing an address or Eircode, scanning a parcel label, speaking it, or importing a file. Review the stops and tap Preview route.' },

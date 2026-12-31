@@ -4,17 +4,32 @@ import { Vibration } from 'react-native';
 
 /** Small on-phone settings from Account > Settings: distance units and scan vibration. Kept in memory and on the phone. */
 export type Units = 'km' | 'mi';
-export type Prefs = { units: Units; scanFeedback: boolean };
+export type StopIdFormat = 'modern' | 'legacy';
+export type Vehicle = 'car' | 'van' | 'bicycle' | 'lorry' | 'scooter';
+export const VEHICLE_LABEL: Record<Vehicle, string> = { car: 'Car', van: 'Van', bicycle: 'Bicycle', lorry: 'Lorry', scooter: 'Scooter' };
+export type Prefs = {
+  units: Units; scanFeedback: boolean;
+  /** Ask why a delivery failed; off, one tap marks the stop failed. */
+  askFailReason: boolean;
+  /** Screenshot import also copies the notes found beside each address. */
+  copyComments: boolean;
+  stopIds: StopIdFormat; vehicle: Vehicle;
+};
 
 const KEY = 'routify.prefs';
-let prefs: Prefs = { units: 'km', scanFeedback: true };
+let prefs: Prefs = { units: 'km', scanFeedback: true, askFailReason: true, copyComments: true, stopIds: 'modern', vehicle: 'car' };
 const listeners = new Set<() => void>();
 
 void AsyncStorage.getItem(KEY).then((raw) => {
   if (!raw) return;
   try {
     const saved = JSON.parse(raw) as Partial<Prefs>;
-    prefs = { units: saved.units === 'mi' ? 'mi' : 'km', scanFeedback: saved.scanFeedback !== false };
+    prefs = {
+      units: saved.units === 'mi' ? 'mi' : 'km', scanFeedback: saved.scanFeedback !== false,
+      askFailReason: saved.askFailReason !== false, copyComments: saved.copyComments !== false,
+      stopIds: saved.stopIds === 'legacy' ? 'legacy' : 'modern',
+      vehicle: saved.vehicle && saved.vehicle in VEHICLE_LABEL ? saved.vehicle : 'car',
+    };
     listeners.forEach((l) => l());
   } catch { /* defaults stay */ }
 });
@@ -24,6 +39,8 @@ export function setPrefs(patch: Partial<Prefs>) {
   void AsyncStorage.setItem(KEY, JSON.stringify(prefs));
   listeners.forEach((l) => l());
 }
+
+export const getPrefs = (): Prefs => prefs;
 
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 export const usePrefs = (): Prefs => useSyncExternalStore(subscribe, () => prefs);

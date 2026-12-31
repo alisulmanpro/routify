@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Animated, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type DimensionValue } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { post, ApiRequestError } from '../lib/api';
-import { useHome, type HomeData } from '../lib/queries';
+import { useHome, useRouteData, type HomeData } from '../lib/queries';
+import HomeMap from '../components/HomeMap';
+import HomeStops from '../components/HomeStops';
 import type { Route } from '../lib/types';
 import { dayLabel, defaultRouteName, timeOnly, todayKey } from '../lib/format';
 import { routeNameFor } from '../lib/routeNames';
@@ -47,6 +49,11 @@ export default function Dashboard() {
   const error = actionError || loadError;
   const [refreshing, setRefreshing] = useState(false);
   const load = home.refetch;
+  // The route underway, else today's: what the map and the stop list show.
+  const current = useRouteData(undefined).route;
+  const area = user?.serviceArea ? { latitude: user.serviceArea.latitude, longitude: user.serviceArea.longitude } : null;
+  // While a finger is on the map, drags move the map, not the page.
+  const [onMap, setOnMap] = useState(false);
 
   const retry = async () => { setRetrying(true); await load(); setRetrying(false); };
 
@@ -148,9 +155,15 @@ export default function Dashboard() {
         </Pressable>
       ) : null}
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: 24, paddingBottom: 24 }}
+        contentContainerStyle={{ flexGrow: 1 }}
+        scrollEnabled={!onMap}
+        keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.ink} colors={[c.ink]} />}
       >
+        <View onTouchStart={() => setOnMap(true)} onTouchEnd={() => setOnMap(false)} onTouchCancel={() => setOnMap(false)}>
+          <HomeMap route={current} center={area} />
+        </View>
+        <View style={s.sheet}>
         {header(data.rider.fullName, !offline)}
         <SyncStatus />
 
@@ -205,6 +218,8 @@ export default function Dashboard() {
             <Text style={{ color: c.textSecondary, fontSize: 15 }}>Last synced {timeOnly(syncedAt)}</Text>
           </View>
         ) : null}
+        {current?.stops.length ? <HomeStops route={current} /> : null}
+        </View>
       </ScrollView>
     </Screen>
   );
@@ -259,6 +274,7 @@ function EmptyBox() {
 }
 
 const s = StyleSheet.create({
+  sheet: { flexGrow: 1, marginTop: -24, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: c.background, paddingHorizontal: 24, paddingTop: 24, paddingBottom: 24 },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 24 },
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: c.linkBg, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: c.link, fontSize: 17, fontWeight: '600' },

@@ -124,7 +124,7 @@ export default function NewRoute({ initialDate }: { initialDate?: string }) {
             <MaterialCommunityIcons name="progress-clock" size={20} color={c.warning} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: c.text, fontWeight: '600', fontSize: 15 }}>{active.name || 'A route'} is still underway</Text>
-              <Text style={{ color: c.textSecondary, fontSize: 14, marginTop: 2, lineHeight: 20 }}>You can add stops now and plan them once it is finished, or pick Tomorrow.</Text>
+              <Text style={{ color: c.textSecondary, fontSize: 14, marginTop: 2, lineHeight: 20 }}>You can plan this route now and start it once that one is finished.</Text>
             </View>
           </View>
         ) : null}

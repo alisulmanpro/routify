@@ -22,6 +22,7 @@ import SyncStatus from '../components/SyncStatus';
 import { useAuth } from '../lib/auth';
 import { outboxFor, syncNow } from '../lib/outbox';
 import { TEST_LOCATION } from '../lib/location';
+import { stopId } from '../lib/routeStops';
 
 type Coordinates = { latitude: number; longitude: number };
 type Stop = Route['stops'][number];
@@ -119,7 +120,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
   const { navigate, goBack, resetTo } = useNav();
   const { user } = useAuth();
   const [completing, setCompleting] = useState(false);
-  const { units } = usePrefs();
+  const { units, stopIds } = usePrefs();
   const openLive = useCallback(() => navigate('LiveNavigation'), [navigate]);
   const { go: goDirections, sheet: navSheet } = useDirections(openLive);
   const insets = useSafeAreaInsets();
@@ -221,9 +222,9 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
   const plannedOrigin = route?.status === 'planned' ? route.origin : null;
   const mapStops = useMemo<MapStop[]>(() => [
     ...(plannedOrigin ? [{ ...plannedOrigin, id: 'route-origin', label: 'S', title: 'Start location', kind: 'upcoming' as const }] : []),
-    ...ordered.map((p, i) => ({ ...p.at, id: p.stop.delivery.id, label: String(i + 1), title: `${i + 1}. ${stopName(p.stop)}`, kind: (i === 0 ? 'next' : i === ordered.length - 1 ? 'last' : 'upcoming') as MapStop['kind'] })),
+    ...ordered.map((p, i) => ({ ...p.at, id: p.stop.delivery.id, label: stopId(p.stop, stopIds, route!.stops), title: `${stopId(p.stop, stopIds, route!.stops)}. ${stopName(p.stop)}`, kind: (i === 0 ? 'next' : i === ordered.length - 1 ? 'last' : 'upcoming') as MapStop['kind'] })),
     ...finished.flatMap((stop) => { const at = coordsOf(stop); return at ? [{ ...at, id: stop.delivery.id, label: '', title: stopName(stop), kind: (stop.delivery.status === 'delivered' ? 'done' : 'failed') as MapStop['kind'] }] : []; }),
-  ], [ordered, finished, plannedOrigin]);
+  ], [ordered, finished, plannedOrigin, stopIds, route]);
   const orderLine = useMemo(() => [...(plannedOrigin ? [plannedOrigin] : []), ...ordered.map((p) => p.at)], [ordered, plannedOrigin]);
 
   // Pins still dropping in; null once every pin is on the map.
@@ -376,7 +377,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
         data={rows}
         keyExtractor={(row) => row.key}
         getItemType={(row) => row.type}
-        extraData={selectedId}
+        extraData={`${selectedId}|${stopIds}`}
         scrollEnabled={!pinFor && !onMap}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={c.ink} colors={[c.ink]} />}
         renderItem={({ item: row }) => (
@@ -384,7 +385,7 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
             {row.type === 'start' ? <Step kind="start" title={!planned && position ? 'Your location' : 'Start point'} subtitle={!planned && position ? 'Live GPS' : 'Where the route was planned from'} isFirst />
               : row.type === 'finish' ? <Step kind="finish" title="Route complete" subtitle={`${row.left} stop${row.left === 1 ? '' : 's'} to go`} done={row.left === 0} isLast />
                 : row.type === 'section' ? <Text style={s.section}>Completed</Text>
-                  : <StopRow row={row} selected={!!row.selected || selectedId === row.key} onSelect={select} onPin={startPin} onOpen={openStop} onNavigate={navigateTo} />}
+                  : <StopRow row={row} badge={stopId(row.stop, stopIds, route.stops)} selected={!!row.selected || selectedId === row.key} onSelect={select} onPin={startPin} onOpen={openStop} onNavigate={navigateTo} />}
           </View>
         )}
         ListFooterComponent={<View style={s.sheetEnd} />}
@@ -443,6 +444,10 @@ export default function RouteMapScreen({ reveal = false, routeId }: { reveal?: b
           <LightButton title={`${total} missed stop${total === 1 ? '' : 's'}: move or undo`} variant="outline"
             onPress={() => navigate('RouteComplete', { routeId: route.id })} style={{ marginTop: 24 }} />
         ) : null}
+        {CAN_PIN && route.status !== 'completed' && total > 1 ? (
+          <LightButton title="Choose areas on the map" variant="outline" icon={<Ionicons name="pencil" size={20} color={c.text} />}
+            onPress={() => navigate('AreaPicker', { routeId: route.id })} style={{ marginTop: 12 }} />
+        ) : null}
         {planned ? (
           // Add stops with this route's stops on the list: add or remove, then Review plans the route again with them.
           // A started route can't be planned again, so it has no Edit stops.
@@ -479,7 +484,7 @@ type StepProps = {
   kind: StepKind | 'start' | 'finish';
   title: string;
   subtitle: string;
-  order?: number;
+  order?: number | string;
   /** The final stop: its dot is black, like its pin on the map. */
   last?: boolean;
   leg?: string | null;
@@ -501,13 +506,13 @@ type StopRowData = {
 type Row = { type: 'start'; key: string } | { type: 'finish'; key: string; left: number } | { type: 'section'; key: string } | StopRowData;
 
 /** A stop's row in the stepper. Memoised: handlers are stable, so only a row whose own data changes redraws. */
-const StopRow = memo(function StopRow({ row, selected, onSelect, onPin, onOpen, onNavigate }: {
-  row: StopRowData; selected: boolean; onSelect: (stop: Stop) => void; onPin: (stop: Stop) => void; onOpen: (stop: Stop) => void; onNavigate: (stop: Stop) => void;
+const StopRow = memo(function StopRow({ row, badge, selected, onSelect, onPin, onOpen, onNavigate }: {
+  row: StopRowData; badge: string; selected: boolean; onSelect: (stop: Stop) => void; onPin: (stop: Stop) => void; onOpen: (stop: Stop) => void; onNavigate: (stop: Stop) => void;
 }) {
   const { stop } = row;
   return (
     <Step
-      kind={row.kind} order={row.order} last={row.last} leg={row.leg} title={stopName(stop)} subtitle={stop.delivery.address.raw}
+      kind={row.kind} order={row.order == null ? undefined : badge} last={row.last} leg={row.leg} title={stopName(stop)} subtitle={stop.delivery.address.raw}
       warning={row.warning} selected={selected} isFirst={row.isFirst} isLast={row.isLast}
       onPress={() => onSelect(stop)}
       onPin={row.pin ? () => onPin(stop) : undefined}
@@ -579,7 +584,7 @@ function Step({ kind, title, subtitle, order, last, leg, warning, selected, done
   );
 }
 
-function StepDot({ kind, order, done, last }: { kind: StepProps['kind']; order?: number; done?: boolean; last?: boolean }) {
+function StepDot({ kind, order, done, last }: { kind: StepProps['kind']; order?: number | string; done?: boolean; last?: boolean }) {
   switch (kind) {
     case 'start':
       return <View style={[s.dot, { backgroundColor: c.linkBg, borderColor: c.link }]}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.link }} /></View>;

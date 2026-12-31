@@ -15,6 +15,8 @@ import { FAILURE_LABELS, stopCardText, todayKey } from '../lib/format';
 import type { Delivery, Route, RouteStop } from '../lib/types';
 import { useFocusEffect } from '../lib/useFocusEffect';
 import { useNav } from '../lib/nav';
+import { submitStopEvent } from '../lib/outbox';
+import { lastFinished } from '../lib/routeStops';
 import { light as c } from '../lib/theme';
 
 /**
@@ -24,7 +26,7 @@ import { light as c } from '../lib/theme';
 export default function RouteComplete({ routeId }: { routeId: string }) {
   const { units } = usePrefs();
   const { navigate, resetTab, resetTo, switchTab } = useNav();
-  const [busy, setBusy] = useState<'move' | 'undo' | null>(null);
+  const [busy, setBusy] = useState<'move' | 'undo' | 'last' | null>(null);
   const { user } = useAuth();
   const [route, setRoute] = useState<Route | null>(null);
   const [error, setError] = useState('');
@@ -46,6 +48,21 @@ export default function RouteComplete({ routeId }: { routeId: string }) {
     setBusy('undo');
     try {
       await post(`/routes/${routeId}/reopen`);
+      reloadRoutes();
+      resetTo('RouteMapScreen', { routeId });
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : 'Could not undo. Check your connection and try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+  // The last tap finished the route by itself: taking it back puts the route underway again.
+  const last = route && !missed.length ? lastFinished(route) : null;
+  const undoLast = async () => {
+    if (!last) return;
+    setBusy('last');
+    try {
+      await submitStopEvent(last.delivery.id, { type: 'undo' }, `Undo · ${stopCardText(last.delivery).title}`);
       reloadRoutes();
       resetTo('RouteMapScreen', { routeId });
     } catch (err) {
@@ -77,7 +94,7 @@ export default function RouteComplete({ routeId }: { routeId: string }) {
       <FlashList
         data={[...missed, ...failed]}
         keyExtractor={(stop) => stop.delivery.id}
-        contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 56, paddingBottom: missed.length ? 210 : 120 }}
+        contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 56, paddingBottom: missed.length || last ? 210 : 120 }}
         renderItem={({ item, index }) => (
           <>
             {index === 0 && missed.length ? <Text style={[s.sectionTitle, s.section]}>{missed.length === 1 ? 'Missed stop' : 'Missed stops'}</Text> : null}
@@ -121,7 +138,12 @@ export default function RouteComplete({ routeId }: { routeId: string }) {
               <LightButton title="Home" variant="outline" onPress={home} disabled={!!busy} style={{ flex: 1 }} />
             </View>
           </>
-        ) : <LightButton title="Back to home" onPress={home} />}
+        ) : (
+          <>
+            <LightButton title="Back to home" onPress={home} disabled={!!busy} />
+            {last ? <LightButton title={`Undo last ${last.delivery.status} stop`} variant="outline" onPress={() => void undoLast()} loading={busy === 'last'} disabled={!!busy} style={{ marginTop: 10 }} /> : null}
+          </>
+        )}
       </View>
     </Screen>
   );
